@@ -387,6 +387,14 @@ button.qtipo{cursor:pointer}
 .cvriga.off .rtitle,.cvriga.off .rmeta{opacity:.45;text-decoration:line-through}
 .cvriga .tick.on{background:var(--accent);border-color:var(--accent)}
 .cvriga .tick.on svg{opacity:1}
+.cvfatto{display:flex;gap:10px;align-items:baseline;justify-content:space-between;font-size:13px;color:var(--ink-soft);margin:0 2px 10px;line-height:1.4}
+.iacard{border-color:var(--accent)}
+.iariga{align-items:flex-start}
+.iafra{flex:0 0 58px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-right:1px solid var(--line);padding-right:10px;margin-right:2px;color:var(--accent);min-height:44px}
+.iafra b{font-size:22px;font-weight:600;line-height:1.05;letter-spacing:-.02em}
+.iafra span{font-size:11px;color:var(--ink-soft)}
+.iafra b.parola{font-size:15px}
+.iacosa{color:var(--ink);margin-top:4px}
 .cvscrivi textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:16px;line-height:1.45;resize:vertical}
 .pjbar{height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden}
 .pjbar div{height:100%;background:var(--accent)}
@@ -604,7 +612,7 @@ function applyTheme(){
 let S = null;
 let TAB = "oggi";
 const LS_KEY = "coach.state.v1";
-const VERSIONE_APP = 36;
+const VERSIONE_APP = 37;
 
 async function loadState(){
   let local = null;
@@ -766,6 +774,15 @@ function migrate(){
   if (!Array.isArray(S.memoria)) S.memoria = [];
   if (!S.progetti) S.progetti = [];
   if (!S.punto) S.punto = {};
+  // versione 37: la segretaria a comandi, gli impegni importanti in arrivo, come legge gli impegni
+  if (!Array.isArray(S.comandi)) S.comandi = [];
+  if (!S.importanti || typeof S.importanti !== "object" || Array.isArray(S.importanti)) S.importanti = {};
+  if (!S.letture || typeof S.letture !== "object" || Array.isArray(S.letture)) S.letture = {};
+  if (!S.v37){
+    // la conversazione lunga diventa l'elenco dei comandi: sullo schermo resta solo quello che aspetta una risposta
+    if (S.conversa && Array.isArray(S.conversa.turni)) for (const x of S.conversa.turni.slice()) if (x.chi === "lei" && x.stato !== "pensa" && x.stato !== "da confermare") comandoArchivia(x);
+    S.v37 = true;
+  }
   if (!S.guardaroba) S.guardaroba = { capi: [], abbinamenti: [], stile: "Classico, con i colori abbinati bene. Non per forza all'ultima moda." };
   if (!S.google) S.google = { clientId: "" };
   if (!S.v31){
@@ -6916,6 +6933,13 @@ function renderOpzioniSub(){
       </div>
       ${sg.settimana === "domenica" ? riga("A che ora", "", campoOra("sg-settora", sg.settimanaOra || "20:30")) : ""}
     </div>
+    <h2>Gli impegni importanti</h2>
+    <div class="card">
+      <div class="row" style="display:block">
+        <div class="chips" id="sg-preavviso">${PREAVVISI.map(([g, testo]) => `<button class="chip${preavvisoDef() === g ? " on" : ""}" data-v="${g}">${testo}</button>`).join("")}</div>
+        <div class="hint">Quando segni un impegno come importante senza dire da quando, sta in cima alla schermata della segretaria a partire da ${preavvisoParola(preavvisoDef())}, e il punto te lo ricorda ogni giorno. Per ogni impegno puoi scegliere un anticipo diverso, toccandolo.</div>
+      </div>
+    </div>
     <h2>Le domande</h2>
     <div class="card">
       ${riga("Quando arrivano", S.push.on === false ? "Le notifiche sono spente: si accendono in Notifiche e avvisi. Le domande le trovi comunque nella schermata della segretaria."
@@ -7069,6 +7093,7 @@ function bindOpzioni(){
   });
   on("sg-nome", "onchange", e => { segrMetti({ nome: pulisciNome(e.target.value) }); save(); });
   el.querySelectorAll("#sg-sett .chip").forEach(b => b.onclick = () => { segrMetti({ settimana: b.dataset.v }); save(); render(); });
+  el.querySelectorAll("#sg-preavviso .chip").forEach(b => b.onclick = () => { segrMetti({ preavviso: +b.dataset.v }); save(); render(); });
   on("sg-settora", "onchange", e => { segrMetti({ settimanaOra: e.target.value || "20:30" }); save(); });
   on("sg-schermo", "onclick", () => { segrMetti({ schermoDomande: !segr().schermoDomande }); save(); render(); });
   el.querySelectorAll("[data-prog2]").forEach(b => b.onclick = () => { OPTSUB = null; PROGSUB = b.dataset.prog2; TAB = "programma"; render(); });
@@ -10326,7 +10351,9 @@ function pianoMetti(ref, patch){
   return S.piani[ref];
 }
 function pianoSposta(da, a){
-  if (!S.piani || !S.piani[da] || da === a) return;
+  if (da === a) return;
+  if (S.importanti && S.importanti[da]){ S.importanti[a] = S.importanti[da]; delete S.importanti[da]; }
+  if (!S.piani || !S.piani[da]) return;
   S.piani[a] = { ...(S.piani[a] || {}), ...S.piani[da] };
   delete S.piani[da];
 }
@@ -13636,6 +13663,7 @@ function renderSegretaria(){
       <div class="brevetxt">Lì la segretaria usa Claude con il tuo piano, legge e scrive Google Calendar anche dall'iPhone e i dati sono uguali su tutti i dispositivi. Questa versione resta, ma senza Claude.</div>
       <div class="btnrow" style="margin-top:10px"><a class="btn primary" href="${COACH_SU_CLAUDE}" target="_blank" rel="noopener" style="flex:2;display:block;text-align:center;text-decoration:none">Apri Coach su Claude</a><button class="btn ghost" id="suclaude-dopo" style="flex:1">Più tardi</button></div></div>`}
 
+    ${pausa ? "" : `<section class="riq" data-riq="arrivo">${inArrivoHTML()}</section>`}
     ${pausa ? "" : `<section class="riq" data-riq="punto">${puntoCardHTML(qs)}</section>`}
     <section class="riq" id="cv-sez">${conversaHTML()}</section>
     ${pausa || !giornoPianifica(T) || settimanaFatta(settimanaDi(T).lun) ? "" : `<div class="card breve" style="margin-top:12px">
@@ -13651,6 +13679,7 @@ function renderSegretaria(){
 
     <div class="casalink">
       <button class="btn" id="casa-sett">La settimana</button>
+      <button class="btn" id="casa-mesi">I prossimi mesi</button>
       <button class="btn" id="casa-persone">Persone</button>
       <button class="btn" id="casa-adesso">Cosa riesco a fare adesso?</button>
       <button class="btn" id="casa-guardaroba">Guardaroba</button>
@@ -13663,6 +13692,8 @@ function renderSegretaria(){
   bindCasa();
   // il punto: lo scrive Claude una volta per parte del giorno (mattina, pomeriggio, sera)
   if (!pausa && claudePronto() && !puntoDi(T) && !puntoErroreDi(T) && !PUNTO_IN_CORSO && !PERMESSO_IN_CORSO) setTimeout(() => { if (TAB === "oggi" && !puntoDi(today())) puntoScrivi(false); }, 300);
+  // la segretaria legge gli impegni in arrivo (una volta per impegno, finché non cambia)
+  if (!pausa && claudePronto() && !PERMESSO_IN_CORSO && !LETTURE_IN_CORSO) setTimeout(() => { if (TAB === "oggi") letturePrepara(); }, 1500);
 }
 
 // Tempo utile: solo lettura, dalla disponibilità di questo momento a una singola proposta.
@@ -13807,6 +13838,9 @@ function bindCasa(){
   bindConversa();
   bindProgetti(el);
   one("casa-adesso", apriAdesso);
+  one("casa-mesi", apriMesi);
+  one("ia-mesi", apriMesi);
+  el.querySelectorAll("[data-imp]").forEach(b => b.onclick = () => apriImpegno(b.dataset.imp));
   one("casa-guardaroba", () => { TAB = "guardaroba"; GDSUB = "capi"; render(); });
   one("casa-persone", () => { PROGSUB = "persone"; PROG_DA = "oggi"; TAB = "base"; render(); });
   el.querySelectorAll("[data-pmgoogle]").forEach(b => b.onclick = () => { b.disabled = true; b.textContent = "Scrivo…"; promemoriaSuGoogle(b.dataset.pmgoogle, b.dataset.pmd).then(ok => { b.disabled = false; b.textContent = ok ? "Sono nell'evento" : "Mettili nell'evento su Google"; }); });
@@ -14038,6 +14072,289 @@ async function promemoriaSuGoogle(ref, d){
   } catch(e){ alert(gErrore(e)); return false; }
 }
 
+/* ---------- IN ARRIVO: gli impegni importanti, con qualche giorno di anticipo ----------
+   Quelli che segni come importanti (con un tocco, dalla scheda dell'impegno o dicendolo alla segretaria)
+   stanno in cima alla schermata da qualche giorno prima: S.importanti[ref] = { giorni, at, titolo, d }.
+   Sotto, in breve, gli altri impegni della settimana. La segretaria legge ogni impegno e scrive come l'ha
+   capito (S.letture[ref]): i titoli scritti di fretta diventano chiari, con cosa preparare. */
+const PREAVVISI = [[3, "3 giorni prima"], [7, "Una settimana prima"], [14, "Due settimane prima"], [30, "Un mese prima"]];
+const preavvisoDef = () => { const g = Math.round(+segr().preavviso); return g > 0 ? Math.min(120, g) : 7; };
+const preavvisoParola = g => g === 1 ? "il giorno prima" : g === 7 ? "una settimana prima" : g === 14 ? "due settimane prima" : g === 30 ? "un mese prima" : `${g} giorni prima`;
+const importanteDi = ref => (ref && S.importanti && S.importanti[ref]) || null;
+function importanteMetti(ref, ev, giorni){
+  S.importanti = S.importanti || {};
+  if (!(giorni > 0)){ delete S.importanti[ref]; return; }
+  S.importanti[ref] = { giorni: Math.min(120, Math.round(giorni)), at: Date.now(), titolo: (ev && ev.titolo) || "", d: (ev && ev.d) || null };
+}
+const keyEv = ev => ev && ev.g && ev.g.key ? ev.g.key : null;
+// gli impegni con data e ora da adesso a fra `giorni` giorni, con categoria, importanza e se li hai segnati
+function prossimiImpegni(giorni){
+  const T = today(), n = nowMin();
+  return impegniTra(T, addDays(T, giorni)).filter(ev => !(ev.d === T && ev.e <= n)).map(ev => {
+    const key = keyEv(ev), x = ev.x || ev.o || null;
+    const segnato = importanteDi(ev.ref);
+    if (segnato && segnato.d !== ev.d) segnato.d = ev.d;          // spostato: lo segue
+    return { ...ev, key, cat: categoriaDi(ev.titolo, key, x), imp: importanzaDi(ev.titolo, key, x), segnato, fra: daysBetween(T, ev.d) };
+  });
+}
+function inArrivo(){
+  const giorni = Math.max(14, preavvisoDef(), ...Object.values(S.importanti || {}).map(x => +x.giorni || 0));
+  const tutti = prossimiImpegni(Math.min(120, giorni));
+  const segnati = tutti.filter(ev => ev.segnato && ev.fra <= (+ev.segnato.giorni || preavvisoDef()));
+  const prossimi = tutti.filter(ev => !ev.segnato && ev.fra <= 7 && ev.cat !== "lavoro").slice(0, 6);
+  return { segnati, prossimi };
+}
+const quandoFra = ev => ev.fra === 0 ? "oggi" : ev.fra === 1 ? "domani" : `fra ${ev.fra} giorni`;
+function quandoArrivo(ev){
+  const ora = ev.s !== null && ev.s !== undefined ? ` alle ${orario(ev.s)}` : "";
+  return ev.fra <= 1 ? `${quandoFra(ev)}${ora}` : `fra ${ev.fra} giorni, ${dataParlata(ev.d)}${ora}`;
+}
+
+// come la segretaria ha capito un impegno: quella di Claude finché il titolo, l'ora, il luogo e la descrizione non cambiano
+const letturaFirma = ev => [ev.titolo, ev.d, ev.s, ev.luogo || "", String((ev.g && ev.g.note) || (ev.o && ev.o.note) || (ev.x && ev.x.nota) || "").slice(0, 300)].join("|");
+function letturaDi(ev){
+  const l = ev && S.letture && S.letture[ev.ref];
+  return l && l.f === letturaFirma(ev) ? l : null;
+}
+// senza Claude: quello che si capisce con le regole (categoria, persone, quando partire, cosa portare)
+function letturaLocale(ev){
+  const cat = categoriaDi(ev.titolo, keyEv(ev), ev.x || ev.o || null);
+  const chi = personeDi(ev).map(p => p.nome);
+  const cosa = cat === "altro" ? "" : `${CATEGORIE[cat].nome}${chi.length ? ` con ${elenco(chi)}` : ""}`;
+  return { cosa, prepara: prontoPer(ev), dubbio: "" };
+}
+const letturaPer = ev => letturaDi(ev) || letturaLocale(ev);
+const letturaTesto = ev => { const l = letturaDi(ev); return l ? `, letto come: ${l.cosa}${l.prepara ? `; da preparare: ${l.prepara}` : ""}${l.dubbio ? `; dubbio: ${l.dubbio}` : ""}` : ""; };
+let LETTURE_IN_CORSO = false;
+const LETTURE_PROVATE = new Set();
+async function letturePrepara(){
+  if (LETTURE_IN_CORSO || !claudePronto() || PERMESSO_IN_CORSO || isPaused()) return;
+  const { segnati, prossimi } = inArrivo();
+  const voci = [...segnati, ...prossimi].filter(ev => !letturaDi(ev) && !LETTURE_PROVATE.has(ev.ref + "|" + letturaFirma(ev))).slice(0, 8);
+  if (!voci.length) return;
+  for (const ev of voci) LETTURE_PROVATE.add(ev.ref + "|" + letturaFirma(ev));
+  LETTURE_IN_CORSO = true;
+  try {
+    const nome = segr().nome ? segr().nome.split(" ")[0] : "";
+    const righe = voci.map(ev => {
+      const desc = gTesto((ev.g && ev.g.note) || (ev.o && ev.o.note) || "").replace(/\s+/g, " ").slice(0, 300);
+      const chi = personeDi(ev).map(p => p.nome + (p.ruolo ? ` (${p.ruolo})` : ""));
+      const dire = daDirePer(ev).map(x => x.testo);
+      const v = viaggioEv(ev);
+      return `- id ${ev.ref} · ${dataParlata(ev.d)} ${toHHMM(ev.s)}–${toHHMM(Math.min(ev.e, 1439))} · titolo: «${ev.titolo}»${ev.luogo ? ` · luogo: ${ev.luogo}` : ""}${desc ? ` · descrizione: ${desc}` : ""}${chi.length ? ` · persone: ${chi.join(", ")}` : ""}${dire.length ? ` · promemoria per chi vede: ${dire.join("; ")}` : ""}${v > 0 ? ` · ${v} minuti di strada` : ""} · categoria: ${CATEGORIE[ev.cat] ? CATEGORIE[ev.cat].nome : "altro"}`;
+    });
+    const mem = (S.memoria || []).slice(-30).map(m => `- ${m.testo}`);
+    const pp = persone().slice(0, 40).map(p => p.nome + (p.ruolo ? ` (${p.ruolo})` : ""));
+    const prompt = `Sei la segretaria personale di ${nome || "questa persona"}: lavora come dipendente con orari fissi e ha un'attività in proprio di flipping immobiliare (compra, ristruttura e rivende case: visite, agenzie, notai, banche, avvocati, commercialisti, imprese).
+Leggi gli impegni qui sotto. I titoli sono scritti di fretta, abbreviati e spesso senza punteggiatura: per esempio «ag» di solito è agenzia, «avv» avvocato, «comm» commercialista, «500€ x avv berta» vuol dire portare o pagare 500 euro all'avvocato Berta. Per ognuno scrivi come lo hai capito.
+Rispondi SOLO con un oggetto JSON, senza altro testo: {"voci": [{"id": "...", "cosa": "...", "prepara": "...", "dubbio": "..."}]}
+- id: quello dell'impegno, identico.
+- cosa: che cos'è, in una frase chiara di al massimo 14 parole (chi, cosa, dove).
+- prepara: cosa preparare o ricordare prima (documenti, soldi, la strada, cosa chiedere), al massimo 22 parole; "" se non c'è niente di utile da dire.
+- dubbio: se il titolo si può capire in due modi, una domanda breve per chiarirlo; altrimenti "".
+${STILE_SEGRETARIA} Non inventare nomi, cifre o luoghi che non ci sono.
+${mem.length ? `COSE CHE TI HA DETTO DI TENERE A MENTE:\n${mem.join("\n")}\n` : ""}${pp.length ? `PERSONE CHE CONOSCE: ${pp.join(", ")}.\n` : ""}IMPEGNI:
+${righe.join("\n")}`;
+    const j = await claudeJSON(prompt, { tier: "quick", cache: false });
+    const arr = Array.isArray(j && j.voci) ? j.voci : [];
+    S.letture = S.letture || {};
+    let nuove = 0;
+    for (const ev of voci){
+      const r = arr.find(x => x && String(x.id) === ev.ref);
+      const cosa = r ? String(r.cosa || "").trim() : "";
+      if (!cosa) continue;
+      S.letture[ev.ref] = { f: letturaFirma(ev), cosa: cap(cosa).slice(0, 160), prepara: cap(String(r.prepara || "").trim()).slice(0, 220), dubbio: cap(String(r.dubbio || "").trim()).slice(0, 160), at: Date.now() };
+      nuove++;
+    }
+    const vecchio = Date.now() - 120 * 86400000;
+    for (const k of Object.keys(S.letture)) if (!(S.letture[k] && S.letture[k].at > vecchio)) delete S.letture[k];
+    if (nuove) save();
+  } catch(e){ /* resta la lettura con le regole */ }
+  finally {
+    LETTURE_IN_CORSO = false;
+    if (TAB === "oggi" && !document.querySelector(".sheet")) render();
+  }
+}
+
+function inArrivoHTML(){
+  const { segnati, prossimi } = inArrivo();
+  if (!segnati.length && !prossimi.length) return "";
+  const giornoBreve = ev => ev.fra === 0 ? "Oggi" : ev.fra === 1 ? "Domani" : `${GG3[dow(ev.d)]} ${+ev.d.slice(8)}`;
+  const diverso = (l, ev) => l.cosa && norm(l.cosa) !== norm(ev.titolo);
+  const top = segnati.map(ev => {
+    const l = letturaPer(ev);
+    return `<button class="actrow iariga" data-imp="${esc(ev.ref)}">
+      <div class="iafra">${ev.fra > 1 ? `<b>${ev.fra}</b><span>giorni</span>` : `<b class="parola">${ev.fra === 0 ? "oggi" : "domani"}</b>`}</div>
+      <div class="rbody"><div class="rtitle">${esc(ev.titolo)}</div>
+        <div class="rmeta">${esc(cap(dataParlata(ev.d)))} alle ${orario(ev.s)}${ev.luogo ? ` · ${esc(nomeLuogo(ev.luogo))}` : ""}</div>
+        ${diverso(l, ev) ? `<div class="rmeta iacosa">${esc(l.cosa)}</div>` : ""}
+        ${l.prepara ? `<div class="rmeta">${esc(l.prepara)}</div>` : ""}
+        ${l.dubbio ? `<div class="rmeta" style="color:var(--warn)">${esc(l.dubbio)}</div>` : ""}
+      </div></button>`;
+  }).join("");
+  const resto = prossimi.map(ev => {
+    const l = letturaPer(ev);
+    return `<button class="actrow" data-imp="${esc(ev.ref)}" style="align-items:flex-start">
+      <div class="vora" style="flex:0 0 54px">${esc(giornoBreve(ev))}</div>
+      <div class="rbody"><div class="rtitle" style="font-size:14.5px">${esc(ev.titolo)}</div>
+        <div class="rmeta">${toHHMM(ev.s)}${diverso(l, ev) ? ` · ${esc(l.cosa)}` : ev.luogo ? ` · ${esc(nomeLuogo(ev.luogo))}` : ""}</div></div></button>`;
+  }).join("");
+  return `<div class="hrow"><h2>In arrivo</h2><button class="cvprima" id="ia-mesi">I prossimi mesi</button></div>
+    ${top ? `<div class="card iacard">${top}</div>` : ""}
+    ${resto ? `<div class="card"${top ? ` style="margin-top:8px"` : ""}>${resto}</div>` : ""}
+    ${top ? "" : `<div class="hint">Tocca un impegno per segnarlo come importante: starà qui in cima da qualche giorno prima, e la segretaria te lo ricorderà nel punto. Puoi anche dirglielo: «l'incontro con l'agenzia di venerdì è importante».</div>`}`;
+}
+
+// la scheda breve di un impegno: come l'ha capito la segretaria, se è importante e da quando ricordarlo
+function apriImpegno(ref, dopo){
+  const ev0 = impegnoDi(ref);
+  if (!ev0){ toast("Non trovo più questo impegno: forse è stato spostato o tolto."); if (dopo) dopo(); else render(); return; }
+  const ev = { ...ev0, key: keyEv(ev0) };
+  const segn = importanteDi(ref), l = letturaPer(ev);
+  const scelto = segn ? +segn.giorni : 0;
+  const w = foglio(`<h3>${esc(ev.titolo)}</h3>
+    <div class="hint" style="margin:-8px 0 14px;font-size:14px">${ev.d ? esc(cap(dataParlata(ev.d))) : "Senza data"}${ev.s !== null && ev.s !== undefined ? ` alle ${orario(ev.s)}` : ""}${ev.luogo ? ` · ${esc(ev.luogo)}` : ""}</div>
+    ${l.cosa || l.prepara || l.dubbio ? `<div class="card"><div class="row"><div class="rbody">
+      <div class="adlab">Come l'ha capito la segretaria</div>
+      ${l.cosa ? `<div class="rtitle" style="font-size:15px;margin-top:4px">${esc(l.cosa)}</div>` : ""}
+      ${l.prepara ? `<div class="rmeta">${esc(l.prepara)}</div>` : ""}
+      ${l.dubbio ? `<div class="rmeta" style="color:var(--warn)">${esc(l.dubbio)}</div>` : ""}
+      ${letturaDi(ev) ? "" : `<div class="hint">${claudePronto() ? "Con le regole di Coach: fra poco lo legge Claude." : "Con le regole di Coach. Dentro Claude lo legge Claude."}</div>`}
+    </div></div></div>` : ""}
+    <h2>È importante?</h2>
+    <div class="card"><div class="row" style="display:block">
+      <div class="chips" id="ai-giorni">
+        <button class="chip${scelto ? "" : " on"}" data-g="0">No</button>
+        ${PREAVVISI.map(([g, testo]) => `<button class="chip${scelto === g ? " on" : ""}" data-g="${g}">${testo}</button>`).join("")}
+        ${scelto && !PREAVVISI.some(([g]) => g === scelto) ? `<button class="chip on" data-g="${scelto}">${esc(cap(preavvisoParola(scelto)))}</button>` : ""}
+      </div>
+      <div class="hint">Un impegno importante sta in cima alla schermata della segretaria da quando scegli tu, e il punto te lo ricorda ogni giorno fino ad allora.</div>
+    </div></div>
+    <div class="btnrow"><button class="btn" id="ai-piano" style="flex:1">${eIncontro(ev) ? "Prepara l'incontro" : "La scheda dell'impegno"}</button><button class="btn ghost" id="ai-x" style="flex:1">Chiudi</button></div>`);
+  w.querySelectorAll("#ai-giorni [data-g]").forEach(b => b.onclick = () => {
+    const g = +b.dataset.g;
+    importanteMetti(ref, ev, g || null); save(); w.remove();
+    toast(g ? `Importante: lo vedi in cima ${preavvisoParola(g)}.` : "Non è più fra gli importanti.");
+    if (dopo) dopo(); else render();
+    apriImpegno(ref, dopo);
+  });
+  w.querySelector("#ai-piano").onclick = () => { w.remove(); openPiano(ref); };
+  w.querySelector("#ai-x").onclick = () => { w.remove(); if (dopo) dopo(); else render(); };
+}
+
+/* ---------- I PROSSIMI MESI ----------
+   Uno, due o tre mesi di impegni, settimana per settimana (senza il lavoro da dipendente), con le
+   scadenze e i progetti; in cima il quadro: lo scrive Claude, oppure la segretaria con le sue regole. */
+const lunDi = d => addDays(d, -((dow(d) + 6) % 7));
+const firmaCorta = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
+function mesiVoci(mesi){
+  const T = today(), fino = addDays(T, Math.round(mesi * 30.5));
+  const out = prossimiImpegni(daysBetween(T, fino)).filter(ev => ev.cat !== "lavoro").map(ev => ({ tipo: "imp", d: ev.d, s: ev.s, titolo: ev.titolo, ev }));
+  if (S.gcalOn) for (const g of (GCAL.list || [])) if (g.allDay && !g.recurring && g.date >= T && g.date <= fino && !gcxOf(g.key).nascosto) out.push({ tipo: "giorno", d: g.date, s: -1, titolo: g.label });
+  for (const s of scadenzeAperte()) if (s.data >= T && s.data <= fino) out.push({ tipo: "scadenza", d: s.data, s: -1, titolo: s.cosa });
+  for (const p of progettiAperti()) if (p.entro && p.entro >= T && p.entro <= fino) out.push({ tipo: "progetto", d: p.entro, s: -1, titolo: `Scade il progetto: ${p.titolo}` });
+  return out.sort((a, b) => a.d.localeCompare(b.d) || a.s - b.s);
+}
+function settimanaTitolo(lun){
+  const T = today(), dom = addDays(lun, 6);
+  const giorni = `${+lun.slice(8)}${lun.slice(5, 7) !== dom.slice(5, 7) ? ` ${MM[+lun.slice(5, 7) - 1]}` : ""}–${+dom.slice(8)} ${MM[+dom.slice(5, 7) - 1]}`;
+  return lun === lunDi(T) ? `Questa settimana · ${giorni}` : lun === addDays(lunDi(T), 7) ? `La prossima settimana · ${giorni}` : `Settimana ${giorni}`;
+}
+const mesiRighe = voci => voci.map(v => `${dataParlata(v.d)}${v.s >= 0 ? ` ${toHHMM(v.s)}` : ""}: ${v.titolo}${v.tipo === "scadenza" ? " (scadenza)" : v.tipo === "giorno" ? " (tutto il giorno)" : ""}${v.ev && v.ev.segnato ? " [importante]" : ""}${v.ev && letturaDi(v.ev) ? ` — ${letturaDi(v.ev).cosa}` : ""}`);
+function mesiQuadroDi(mesi, voci){
+  const q = S.quadro && S.quadro[mesi];
+  return q && q.f === firmaCorta(today() + mesiRighe(voci).join("\n")) ? q : null;
+}
+function mesiQuadroLocale(mesi, voci){
+  const imp = voci.filter(v => v.ev);
+  const quanti = mesi === 1 ? "Nelle prossime quattro settimane" : `Nei prossimi ${mesi === 2 ? "due" : "tre"} mesi`;
+  if (!imp.length && !voci.length) return `${quanti} non hai impegni in agenda, oltre al lavoro.`;
+  const parti = [`${quanti} hai ${imp.length === 1 ? "un impegno" : `${imp.length} impegni`}, oltre al lavoro.`];
+  const segn = imp.filter(v => v.ev.segnato);
+  if (segn.length) parti.push(`Importanti: ${elenco(segn.slice(0, 4).map(v => `${minuscola(v.titolo)} ${dataParlata(v.d)}`))}.`);
+  const perSett = new Map();
+  for (const v of imp){ const k = lunDi(v.d); perSett.set(k, (perSett.get(k) || 0) + 1); }
+  const piena = [...perSett].sort((a, b) => b[1] - a[1])[0];
+  if (piena && piena[1] >= 3) parti.push(`La settimana più piena è quella del ${+piena[0].slice(8)} ${MM[+piena[0].slice(5, 7) - 1]}, con ${piena[1]} impegni.`);
+  const sc = voci.filter(v => v.tipo === "scadenza" || v.tipo === "progetto");
+  if (sc.length) parti.push(`Scadenze: ${elenco(sc.slice(0, 3).map(v => `${minuscola(v.titolo)} ${dataParlata(v.d)}`))}.`);
+  return parti.join(" ");
+}
+async function mesiQuadroScrivi(mesi, voci, onText){
+  const nome = segr().nome ? segr().nome.split(" ")[0] : "";
+  const mem = (S.memoria || []).slice(-30).map(m => `- ${m.testo}`);
+  const fissi = (S.fixed || []).map(f => `${f.label} ${f.days.map(g => GG3[g].toLowerCase()).join(" ")} ${f.start}–${f.end}`);
+  const prompt = `Sei la segretaria personale di ${nome || "questa persona"}: lavora come dipendente con orari fissi e ha un'attività in proprio di flipping immobiliare (visite a case, agenzie, notai, banche, avvocati, imprese).
+Scrivi il quadro dei prossimi ${mesi === 1 ? "30 giorni" : `${mesi} mesi`}, da leggere in un minuto.
+- ${STILE_SEGRETARIA} Da 80 a 170 parole.
+- Prima gli impegni importanti: quelli segnati [importante] e quelli che contano per il suo lavoro (visite, notaio, banca, incontri), con la data e cosa preparare per tempo.
+- Poi i periodi più pieni e le settimane più libere, utili per fissare visite e incontri.
+- Le scadenze e i progetti, se ci sono.
+- Non elencare tutto: scegli quello che conta. Non inventare niente.
+OGGI: ${dataParlata(today())} ${today().slice(0, 4)}.
+${fissi.length ? `IL LAVORO DA DIPENDENTE (non è nell'elenco): ${fissi.join("; ")}.\n` : ""}${mem.length ? `COSE DA TENERE A MENTE:\n${mem.join("\n")}\n` : ""}IMPEGNI E SCADENZE:
+${mesiRighe(voci).join("\n") || "nessuno"}`;
+  return claudeChiedi(prompt, { tier: tierPer("punto"), onText, cache: false });
+}
+function mesiRigaHTML(v){
+  const giorno = `${GG3[dow(v.d)]} ${+v.d.slice(8)}`;
+  if (v.ev){
+    const l = letturaPer(v.ev), diverso = l.cosa && norm(l.cosa) !== norm(v.titolo);
+    return `<button class="actrow" data-msimp="${esc(v.ev.ref)}" style="align-items:flex-start">
+      <div class="vora" style="flex:0 0 54px">${esc(giorno)}</div>
+      <div class="rbody"><div class="rtitle" style="font-size:14.5px">${esc(v.titolo)}</div>
+        <div class="rmeta">${toHHMM(v.s)}${diverso ? ` · ${esc(l.cosa)}` : v.ev.luogo ? ` · ${esc(nomeLuogo(v.ev.luogo))}` : ""}</div></div>
+      ${v.ev.segnato ? `<span class="flag moved" style="margin-top:2px">importante</span>` : ""}</button>`;
+  }
+  return `<div class="row"><div class="vora" style="flex:0 0 54px">${esc(giorno)}</div><div class="rbody"><div class="rtitle" style="font-size:14.5px">${esc(v.titolo)}</div>
+    <div class="rmeta">${v.tipo === "scadenza" ? "scadenza" : v.tipo === "giorno" ? "tutto il giorno" : "progetto"}</div></div></div>`;
+}
+let MESI_QUADRO_IN_CORSO = false;
+function apriMesi(){
+  let mesi = Math.min(3, Math.max(1, Math.round(+segr().mesi) || 1));
+  const w = document.createElement("div");
+  w.className = "sheet";
+  document.body.appendChild(w);
+  const disegna = () => {
+    const T = today(), fino = addDays(T, Math.round(mesi * 30.5));
+    const voci = mesiVoci(mesi);
+    const imp = voci.filter(v => v.ev), segn = imp.filter(v => v.ev.segnato), sc = voci.filter(v => v.tipo === "scadenza");
+    const sett = new Map();
+    for (let d = lunDi(T); d <= fino; d = addDays(d, 7)) sett.set(d, []);
+    for (const v of voci){ const k = lunDi(v.d); if (!sett.has(k)) sett.set(k, []); sett.get(k).push(v); }
+    const q = mesiQuadroDi(mesi, voci), nota = gNotaOrari(fino);
+    w.innerHTML = `<div class="sheetin"><h3>I prossimi mesi</h3>
+      <div class="chips" id="ms-n">${[1, 2, 3].map(n => `<button class="chip${n === mesi ? " on" : ""}" data-n="${n}">${["Un mese", "Due mesi", "Tre mesi"][n - 1]}</button>`).join("")}</div>
+      <div class="hint" style="margin-top:10px">${imp.length === 1 ? "Un impegno" : `${imp.length} impegni`}${segn.length ? ` · ${segn.length} ${segn.length === 1 ? "importante" : "importanti"}` : ""}${sc.length ? ` · ${sc.length} ${sc.length === 1 ? "scadenza" : "scadenze"}` : ""}. Il lavoro da dipendente non è in elenco. Tocca un impegno per segnarlo come importante.</div>
+      ${nota ? `<div class="hint">${esc(nota)}</div>` : ""}
+      <div class="card punto" style="margin-top:12px"><div class="adlab">Il quadro</div>
+        <div class="brevetxt${MESI_QUADRO_IN_CORSO ? " attesa" : ""}" id="ms-quadro">${esc(q ? q.testo : mesiQuadroLocale(mesi, voci))}</div>
+        ${claudePronto() ? `<div class="segbar"><button class="btn" id="ms-quadro-fai"${MESI_QUADRO_IN_CORSO ? " disabled" : ""}>${MESI_QUADRO_IN_CORSO ? "Claude scrive…" : q ? "Rifallo" : "Fallo scrivere a Claude"}</button></div>` : `<div style="height:14px"></div>`}
+      </div>
+      ${[...sett].map(([lun, vs]) => `<h2>${esc(settimanaTitolo(lun))}${vs.some(v => v.ev) ? ` <span class="hsub">${vs.filter(v => v.ev).length}</span>` : ""}</h2>
+        <div class="card">${vs.length ? vs.map(mesiRigaHTML).join("") : `<div class="empty" style="padding:12px 14px">Libera, a parte il lavoro.</div>`}</div>`).join("")}
+      <div class="btnrow"><button class="btn ghost wide" id="ms-x">Chiudi</button></div><div style="height:30px"></div></div>`;
+    w.querySelectorAll("#ms-n [data-n]").forEach(b => b.onclick = () => { mesi = +b.dataset.n; segrMetti({ mesi }); save(); disegna(); });
+    w.querySelectorAll("[data-msimp]").forEach(b => b.onclick = () => apriImpegno(b.dataset.msimp, disegna));
+    w.querySelector("#ms-x").onclick = () => { w.remove(); render(); };
+    const fai = w.querySelector("#ms-quadro-fai");
+    if (fai) fai.onclick = async () => {
+      if (MESI_QUADRO_IN_CORSO) return;
+      MESI_QUADRO_IN_CORSO = true; fai.disabled = true; fai.textContent = "Claude scrive…";
+      const box = w.querySelector("#ms-quadro"); if (box) box.classList.add("attesa");
+      const daFare = mesi, vociOra = mesiVoci(mesi);
+      try {
+        const testo = String(await mesiQuadroScrivi(daFare, vociOra, ({ text }) => { const b = w.querySelector("#ms-quadro"); if (b){ b.textContent = text; b.classList.remove("attesa"); } }) || "").trim();
+        if (!testo) throw new Error("Claude non ha scritto niente: riprova.");
+        S.quadro = { ...(S.quadro || {}), [daFare]: { f: firmaCorta(today() + mesiRighe(vociOra).join("\n")), testo, at: Date.now() } };
+        save();
+      } catch(e){ toast(e && e.message ? e.message : "Claude non risponde: riprova fra poco."); }
+      finally { MESI_QUADRO_IN_CORSO = false; if (w.isConnected) disegna(); }
+    };
+  };
+  disegna();
+}
+
 /* ---------- quello che la segretaria sa, scritto per Claude ----------
    RIF: i codici dell'agenda (E1, E2…) per spostare o togliere un impegno. */
 const GGLUNGHI = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];
@@ -14079,6 +14396,10 @@ function contestoSegretaria(opts){
   const fissi = (S.fixed || []).map(f => `${f.label} ${f.days.map(g => GG3[g].toLowerCase()).join(" ")} ${f.start}–${f.end}`);
   if (fissi.length) righe.push(`IMPEGNI FISSI DI OGNI SETTIMANA: ${fissi.join("; ")}.`);
   righe.push(`AGENDA DEI PROSSIMI ${giorni} GIORNI (il codice fra parentesi quadre serve per spostare o togliere un impegno; imp = importanza):`);
+  const ia = inArrivo();
+  if (ia.segnati.length) righe.splice(righe.length - 1, 0, `IMPORTANTI IN ARRIVO (li ha segnati lui come importanti: vanno ricordati per primi, dicendo fra quanti giorni):\n${ia.segnati.map(ev => `- ${quandoArrivo(ev)}: ${ev.titolo}${ev.luogo ? ` (${ev.luogo})` : ""}${letturaTesto(ev)}`).join("\n")}`);
+  const altriImp = prossimiImpegni(14).filter(ev => !ev.segnato && ev.imp === 1 && ev.cat !== "lavoro" && ev.fra >= 1).slice(0, 8);
+  if (altriImp.length) righe.splice(righe.length - 1, 0, `ALTRI IMPEGNI IMPORTANTI DEI PROSSIMI 14 GIORNI:\n${altriImp.map(ev => `- ${quandoArrivo(ev)}: ${ev.titolo}${ev.luogo ? ` (${ev.luogo})` : ""}${letturaTesto(ev)}`).join("\n")}`);
   for (let i = 0; i < giorni; i++){
     const d = addDays(T, i);
     const voci = agendaGiorno(d).filter(v => !(d === T && v.e >= 0 && v.e <= n && !opts.passate));
@@ -14088,7 +14409,8 @@ function contestoSegretaria(opts){
     righe.push(`${dataParlata(d)} (${d}):`);
     for (const v of voci){
       let rif = "";
-      if (v.g || v.o){ rif = "E" + (++ri); RIF[rif] = { g: v.g, o: v.o, key: v.key, d }; }
+      const impRef = v.o ? "ev:" + v.o.id : v.g && !v.g.recurring ? "gc:" + v.key : v.x ? "fx:" + v.x.id : null;
+      if (v.g || v.o || v.x){ rif = "E" + (++ri); RIF[rif] = { g: v.g, o: v.o, key: v.key, d, ref: impRef, soloImp: !v.g && !v.o }; }
       const cat = categoriaDi(v.titolo, v.key, v.x || (v.o ? null : null));
       const imp = importanzaDi(v.titolo, v.key, v.x);
       const ora = v.tutto ? "tutto il giorno" : `${toHHMM(v.s)}–${toHHMM(Math.min(v.e, 1439))}`;
@@ -14101,10 +14423,19 @@ function contestoSegretaria(opts){
       const evRef = v.o ? "ev:" + v.o.id : v.g ? "gc:" + v.key : v.x ? "fx:" + v.x.id : null;
       const dire = evRef ? daDirePer({ ref: evRef, titolo: v.titolo, d, s: v.s, e: v.e, luogo: v.luogo }) : [];
       const pm = dire.length ? `, promemoria per chi vede: ${dire.map(x => x.testo).join("; ")}` : "";
-      righe.push(`- ${ora} ${v.titolo}${v.luogo ? ` (${v.luogo})` : ""}${rif ? ` [${rif}]` : ""} categoria ${cat}, imp ${IMP_PAROLA[imp]}${v.fisso ? ", si ripete" : ""}${partenza}${nota}${pm}`);
+      const segnato = impRef && importanteDi(impRef) ? ", segnato importante da lui" : "";
+      const letto = impRef ? letturaTesto({ ref: impRef, titolo: v.titolo, d, s: v.s, luogo: v.luogo || "", g: v.g ? { note: v.g.note } : null, o: v.o, x: v.x }) : "";
+      righe.push(`- ${ora} ${v.titolo}${v.luogo ? ` (${v.luogo})` : ""}${rif ? ` [${rif}]` : ""} categoria ${cat}, imp ${IMP_PAROLA[imp]}${segnato}${v.fisso ? ", si ripete" : ""}${partenza}${nota}${pm}${letto}`);
     }
     for (const a of att) righe.push(`- da fare ${a.win.start}–${a.win.end}: ${a.name}${toMin(a.win.start) >= 18 * 60 ? " (la sera)" : ""}, si ripete ${a.rec && a.rec.type === "weekly" ? "ogni settimana" : "regolarmente"}`);
     for (const r of prom) righe.push(`- promemoria: ${r.text}`);
+  }
+  if (opts.lontani){
+    const lontani = impegniTra(addDays(T, giorni), addDays(T, 90)).filter(ev => categoriaDi(ev.titolo, keyEv(ev), ev.x || ev.o || null) !== "lavoro").slice(0, 40);
+    if (lontani.length){
+      righe.push(`PIÙ AVANTI, FINO A TRE MESI (il codice serve solo per segnarli importanti):`);
+      for (const ev of lontani){ const rif = "E" + (++ri); RIF[rif] = { ref: ev.ref, d: ev.d, soloImp: true }; righe.push(`- ${dataParlata(ev.d)} ${toHHMM(ev.s)} ${ev.titolo}${ev.luogo ? ` (${ev.luogo})` : ""} [${rif}]${importanteDi(ev.ref) ? ", segnato importante da lui" : ""}`); }
+    }
   }
   const notaOrari = gNotaOrari();
   if (notaOrari) righe.push(`COPERTURA DELL’AGENDA: ${notaOrari} Quando proponi un orario, esplicita che è indicativo.`);
@@ -14155,6 +14486,8 @@ function puntoLocale(){
   const parti = [];
   const nome = segr().nome ? segr().nome.split(" ")[0] : "";
   parti.push(nome ? `${saluto().replace(/\.$/, "")}, ${nome}.` : saluto());
+  const arrivo = inArrivo().segnati;
+  if (arrivo.length) parti.push(`In arrivo, importante: ${elenco(arrivo.slice(0, 3).map(ev => `${minuscola(ev.titolo)} ${quandoArrivo(ev)}`))}.`);
   const giorno = fascia === "sera" ? addDays(T, 1) : T;
   const voci = agendaGiorno(giorno).filter(v => !v.tutto && !(giorno === T && v.e <= n) && !(v.fisso && categoriaDi(v.titolo, v.key) === "lavoro"));
   const ord = voci.slice().sort((a, b) => importanzaDi(a.titolo, a.key, a.x) - importanzaDi(b.titolo, b.key, b.x) || a.s - b.s);
@@ -14199,9 +14532,10 @@ async function puntoClaude(onText){
   const prompt = `Sei la segretaria personale di questa persona. Lavora come dipendente con orari fissi e ha un'attività in proprio di flipping immobiliare: visite a case, incontri con agenzie, notai, banche, imprese.
 ${compito}
 Come scriverlo:
-- ${STILE_SEGRETARIA} Da 70 a 160 parole, come parla una persona.
+- ${STILE_SEGRETARIA} Da 70 a 180 parole, come parla una persona.
 - Comincia con un saluto breve${segr().nome ? " con il suo nome" : ""}.
-- Gli impegni in ordine di importanza: prima il più importante, dicendo che è importante, con l'ora e, se c'è, quando partire. Quelli meno importanti dopo, in breve. Il lavoro da dipendente citalo solo con gli orari.
+- Subito dopo, le cose importanti in arrivo: quelle in IMPORTANTI IN ARRIVO una per una, con fra quanti giorni, il giorno e cosa preparare; poi in una frase gli ALTRI IMPEGNI IMPORTANTI dei prossimi giorni. Se non ce ne sono, salta questa parte. Usa le letture («letto come») per dire chiaramente cos'è un impegno scritto di fretta.
+- Poi la giornata. Gli impegni in ordine di importanza: prima il più importante, dicendo che è importante, con l'ora e, se c'è, quando partire. Quelli meno importanti dopo, in breve. Il lavoro da dipendente citalo solo con gli orari.
 - Le cose che tornano ogni settimana in quel giorno (per esempio la spazzatura) e quelle da fare la sera.
 - I progetti in scadenza: fra quanti giorni scadono, quante ore mancano e quante dedicarci oggi.
 - Se vedi un problema (due impegni sovrapposti, poco tempo per spostarsi, una scadenza che non ci sta) dillo in una frase con la soluzione.
@@ -14301,7 +14635,7 @@ function puntoCardHTML(domandeOggi){
 /* ---------- PARLARE CON LA SEGRETARIA ----------
    La conversazione di oggi resta (anche passando dal Samsung all'iPhone). Ogni sua risposta può
    portare delle azioni: le vedi una per una, tocchi Conferma e partono. */
-const CV_MAX = 80, CV_STORIA = 20;
+const CV_MAX = 80, CMD_MAX = 40, CMD_CONTESTO = 6;
 function conversa(){
   let c = S.conversa;
   if (!c || !Array.isArray(c.turni)) c = S.conversa = { turni: [] };
@@ -14314,7 +14648,32 @@ function conversa(){
     // confermate e rimaste a metà (la pagina chiusa mentre scriveva su Google)
     if (t.stato === "in corso" && ora - (t.inCorsoAt || t.at || 0) > 10 * 60000){ t.stato = "confermate"; t.esito = t.esito || "Interrotte a metà: controlla sul calendario cosa è andato."; }
   }
+  // a comandi: quello che è finito esce dallo schermo e va fra gli ultimi comandi
+  for (const t of c.turni.slice()) if (t.chi === "lei" && ["confermate", "lasciate", "scadute"].includes(t.stato)) comandoArchivia(t);
+  // un mio messaggio rimasto senza risposta (la pagina chiusa subito)
+  for (const t of c.turni.slice()) if (t.chi === "io" && !c.turni.some((x, i) => i > c.turni.indexOf(t) && x.chi === "lei") && ora - (t.at || 0) > 10 * 60000) c.turni.splice(c.turni.indexOf(t), 1);
   return c;
+}
+// un comando finito: la richiesta e la risposta escono dallo schermo e restano in S.comandi (gli ultimi 40)
+function comandoArchivia(t){
+  const c = S.conversa;
+  if (!c || !Array.isArray(c.turni)) return;
+  const i = c.turni.indexOf(t);
+  if (i < 0) return;
+  const io = i > 0 && c.turni[i - 1].chi === "io" ? c.turni[i - 1] : null;
+  const az = (t.azioni || []).filter(a => a.on !== false).map(a => ({ tipo: a.tipo === "frase" ? (AZ_CLAUDE[a.r && a.r.tipo] || "promemoria") : a.tipo, titolo: a.titolo }));
+  const esito = t.stato === "confermate" ? (t.esito || "Fatto.") : t.stato === "lasciate" ? "Lasciato stare." : t.stato === "scadute" ? "Non confermato in tempo." : "";
+  S.comandi = (Array.isArray(S.comandi) ? S.comandi : []).concat([{ id: t.id || nuovoId("cm"), at: (io && io.at) || t.at || Date.now(), io: io ? io.testo : "", lei: t.testo || "", azioni: az, stato: t.stato, esito }]).slice(-CMD_MAX);
+  c.turni.splice(io ? i - 1 : i, io ? 2 : 1);
+}
+// gli ultimi comandi (delle ultime sei ore) per Claude, come se fossero ancora sullo schermo: così capisce «e spostala alle 16»
+function contestoComandi(){
+  const ora = Date.now(), out = [];
+  for (const x of (S.comandi || []).filter(x => ora - (x.at || 0) < 6 * 3600000).slice(-CMD_CONTESTO)){
+    if (x.io) out.push({ chi: "io", testo: x.io, at: x.at });
+    if (x.lei) out.push({ chi: "lei", testo: x.lei, azioni: x.azioni || [], stato: x.stato === "fatto" ? "fatto" : x.stato, at: x.at });
+  }
+  return out;
 }
 // il turno com'è adesso nei dati: mentre Claude pensa, un altro dispositivo può aver cambiato qualcosa e i dati
 // sono stati riletti; il turno che avevo in mano allora non è più quello dentro S
@@ -14500,10 +14859,11 @@ Rispondi SOLO con un oggetto JSON, senza altro testo:
 
 "risposta": quello che gli dici, al massimo 4 frasi. Se proponi giorni e orari, dilli. Se ci sono azioni, chiudi chiedendo di confermare. Se gli manca un dato importante (per esempio l'ora di un appuntamento), chiediglielo e non creare quell'azione.
 "azioni": le cose da fare dopo la sua conferma. Ogni azione è un oggetto con "tipo":
-- "evento": un impegno con giorno e ora decisi da lui. Campi: titolo, data (AAAA-MM-GG), ora (HH:MM), fine (HH:MM) oppure durata_minuti, luogo, persone (nomi), categoria, importanza, nota.
+- "evento": un impegno con giorno e ora decisi da lui. Campi: titolo, data (AAAA-MM-GG), ora (HH:MM), fine (HH:MM) oppure durata_minuti, luogo, persone (nomi), categoria, importanza, nota, importante (solo se dice che è importante o molto importante: quanti giorni prima ricordarglielo, 3, 7, 14 o 30; se non lo dice, 7).
 - "da_programmare": una cosa da fare con giorno o ora ancora da decidere (una cena, una visita, una telefonata). Campi: titolo, durata_minuti, fascia (mattina, pranzo, pomeriggio, sera o qualsiasi), dal, entro, luogo, persone, categoria, importanza, proposta: {data, ora}. La proposta la scegli tu SOLO fra gli SPAZI LIBERI di giorno o, per cene e aperitivi, fra le SERATE LIBERE.
 - "sposta": spostare un impegno dell'agenda. Campi: rif (il codice fra parentesi quadre, per esempio E4), data, ora, fine, perche. Proponilo quando c'è un problema di orario o lo chiede lui.
 - "cancella": togliere un impegno dell'agenda, solo se lo chiede lui. Campi: rif, perche.
+- "importante": quando dice che un impegno già in agenda è importante (o molto importante), o vuole esserne avvisato con anticipo. Campi: rif (il codice dell'impegno, anche fra quelli PIÙ AVANTI), giorni (quanti giorni prima metterlo in cima e ricordarglielo: 3, 7, 14 o 30; se non lo dice, lascialo vuoto). Se dice che non è più importante: giorni 0.
 - "progetto": un lavoro lungo con una scadenza, che va diviso nei giorni. Campi: titolo, entro, ore_totali, ore_fatte, importanza.
 - "progetto_avanti": quando dice di aver lavorato a un progetto. Campi: titolo (del progetto), ore.
 - "conferma_piano": quando accetta il piano proposto per oggi.
@@ -14523,10 +14883,11 @@ Regole:
 - Se ti dice qualcosa che vale sempre (come lavora, cosa preferisce, chi è chi), crea un'azione "ricorda".
 - Non inventare impegni, persone o luoghi che non ti ha detto.${CLAUDE_LIMITI && CLAUDE_LIMITI.tools ? `
 - Se i DATI non bastano (impegni passati o fra più di tre settimane, la scheda di una persona, cose vecchie, i vestiti), usa gli strumenti prima di rispondere.` : ""}
-- La conversazione continua nei giorni: i messaggi vecchi hanno fra parentesi quadre il giorno in cui sono stati scritti.
+- Funziona a comandi: ogni messaggio è un comando o una domanda. I messaggi prima dell'ultimo sono i comandi recenti già chiusi, con fra parentesi quadre il giorno: servono solo a capire i riferimenti («spostala», «quella di prima»).
+- Quando ti chiede cosa ha nei prossimi giorni o mesi, parti dagli impegni importanti.
 
 DATI:
-${contestoSegretaria({ giorni: 21, rif })}`;
+${contestoSegretaria({ giorni: 21, rif, lontani: true })}`;
 }
 
 // una riga d'azione, pronta da mostrare e da eseguire (o null se non si capisce)
@@ -14545,7 +14906,17 @@ function azioneDa(a, RIF){
     const s = allDay ? null : toMin(a.ora);
     let e = oraOk(a.fine) ? toMin(a.fine) : null;
     if (!allDay && (e === null || e <= s)) e = Math.min(1439, s + (a.durata_minuti > 0 ? Math.min(600, +a.durata_minuti) : durataTipica(cat || categoriaDa(titolo))));
-    return { tipo, on: true, titolo, d: a.data, s, e, allDay, luogo: String(a.luogo || "").trim(), persone, cat: cat || categoriaDa(titolo), imp, nota: String(a.nota || "").trim() };
+    const importante = allDay || a.importante === undefined || a.importante === null || a.importante === false || a.importante === 0 ? 0
+      : +a.importante > 0 ? Math.min(120, Math.round(+a.importante)) : preavvisoDef();
+    return { tipo, on: true, titolo, d: a.data, s, e, allDay, luogo: String(a.luogo || "").trim(), persone, cat: cat || categoriaDa(titolo), imp: importante && !imp ? 1 : imp, nota: String(a.nota || "").trim(), importante };
+  }
+  if (tipo === "importante"){
+    const x = RIF[String(a.rif || "").trim().toUpperCase()];
+    if (!x || !x.ref) return null;
+    const ev = impegnoDi(x.ref);
+    if (!ev || !ev.d) return null;
+    const giorni = a.giorni === 0 || a.giorni === "0" ? 0 : +a.giorni > 0 ? Math.min(120, Math.round(+a.giorni)) : preavvisoDef();
+    return { tipo, on: true, ref: x.ref, titolo: ev.titolo, d: ev.d, s: ev.s, giorni };
   }
   if (tipo === "da_programmare"){
     if (!titolo) return null;
@@ -14561,7 +14932,7 @@ function azioneDa(a, RIF){
   }
   if (tipo === "sposta" || tipo === "cancella"){
     const x = RIF[String(a.rif || "").trim().toUpperCase()];
-    if (!x) return null;
+    if (!x || x.soloImp) return null;
     const r = { tipo, on: true, rif: a.rif, g: x.g, o: x.o, key: x.key, daD: x.d, titolo: x.g ? x.g.label : x.o ? x.o.label : "", perche: String(a.perche || "").trim() };
     if (x.g){ r.daS = x.g.s; r.daE = x.g.e; } else if (x.o){ r.daS = toMin(x.o.start); r.daE = toMin(x.o.end); }
     if (tipo === "sposta"){
@@ -14625,7 +14996,8 @@ function proposteDi(r, quante, occupati, esatta){
 }
 function azioneFrase(a){
   const q = p => `${dataParlata(p.d)} alle ${orario(p.s)}`;
-  if (a.tipo === "evento") return a.allDay ? `${dataParlata(a.d)}, tutto il giorno` : `${dataParlata(a.d)}, ${toHHMM(a.s)}–${toHHMM(a.e)}${a.luogo ? ` · ${a.luogo}` : ""}`;
+  if (a.tipo === "evento") return a.allDay ? `${dataParlata(a.d)}, tutto il giorno` : `${dataParlata(a.d)}, ${toHHMM(a.s)}–${toHHMM(a.e)}${a.luogo ? ` · ${a.luogo}` : ""}${a.importante ? ` · importante, in cima ${preavvisoParola(a.importante)}` : ""}`;
+  if (a.tipo === "importante") return a.giorni ? `${dataParlata(a.d)}${a.s !== null && a.s !== undefined ? ` alle ${orario(a.s)}` : ""} · in cima ${preavvisoParola(a.giorni)}` : "non è più fra gli importanti";
   if (a.tipo === "da_programmare") return a.proposta ? `ti propongo ${q(a.proposta)} · ${minutiCorti(a.durata)}` : `${minutiCorti(a.durata)} · da programmare`;
   if (a.tipo === "sposta") return `da ${dataParlata(a.daD)} ${toHHMM(a.daS)} a ${dataParlata(a.d)} ${toHHMM(a.s)}${a.nota ? ` (${a.nota})` : ""}`;
   if (a.tipo === "cancella") return `${dataParlata(a.daD)} alle ${toHHMM(a.daS)}: lo tolgo dal calendario`;
@@ -14637,7 +15009,7 @@ function azioneFrase(a){
   return "";
 }
 const AZIONE_NOME = { evento: "Appuntamento", da_programmare: "Da programmare", sposta: "Spostamento", cancella: "Da togliere", progetto: "Progetto",
-  progetto_avanti: "Progetto", conferma_piano: "Piano", frase: "Da segnare", ricorda: "Da ricordare" };
+  progetto_avanti: "Progetto", conferma_piano: "Piano", frase: "Da segnare", ricorda: "Da ricordare", importante: "Importante" };
 // Gli orari del messaggio non sono ancora nel calendario; valgono anche se
 // l'appuntamento esplicito compare dopo la cosa da programmare.
 function orarioAzione(a){
@@ -14695,9 +15067,13 @@ async function eseguiAzioni(azioni, pianiControllati){
         } else {
           const x = fxNuovo({ titolo: a.titolo, durata: a.e - a.s, imp: a.imp || importanzaDi(a.titolo, null, { cat: a.cat }), luogo: a.luogo, nota: a.nota, cat: a.cat,
             incontro: ["incontro", "visita", "notaio", "cantiere"].includes(a.cat), quando: { d: a.d, s: a.s, e: a.e }, persone: a.persone });
+          if (a.importante) importanteMetti("fx:" + x.id, { titolo: a.titolo, d: a.d }, a.importante);
           if (calDiretto()) suGoogle.push({ x, p: x.quando });
           else esiti.push("Solo in Coach, tra le cose da programmare: «" + a.titolo + "».");
         }
+      } else if (a.tipo === "importante"){
+        importanteMetti(a.ref, impegnoDi(a.ref) || a, a.giorni || null);
+        esiti.push(a.giorni ? `«${a.titolo}» è fra gli importanti: lo vedi in cima ${preavvisoParola(a.giorni)}.` : `«${a.titolo}» non è più fra gli importanti.`);
       } else if (a.tipo === "da_programmare"){
         const x = fxNuovo({ titolo: a.titolo, durata: a.durata, imp: a.imp || 2, luogo: a.luogo, cat: a.cat, fascia: a.fascia, dal: a.dal, entro: a.entro,
           incontro: ["incontro", "visita", "notaio", "cantiere"].includes(a.cat), persone: a.persone,
@@ -14762,7 +15138,10 @@ async function conversaManda(testo, voce){
   testo = String(testo || "").trim();
   if (!testo) return;
   const c = conversa();
-  const prima = c.turni.slice();
+  // un comando nuovo: le risposte già date escono dallo schermo (restano fra gli ultimi comandi)
+  for (const t of c.turni.slice()) if (t.chi === "lei" && t.stato === "fatto") comandoArchivia(t);
+  c.ultimo = null;
+  const prima = [...contestoComandi(), ...c.turni];
   c.turni.push({ id: nuovoId("cv"), chi: "io", testo, at: Date.now() });
   const tier = claudePronto() ? tierPer("conversa", testo) : "quick";
   const turno = { id: nuovoId("cv"), chi: "lei", testo: "", azioni: [], stato: "pensa", at: Date.now(), voce: !!voce, lento: tier !== "quick" };
@@ -14809,7 +15188,7 @@ async function conversaManda(testo, voce){
   let grezzo = "";
   try {
     await claudeLimiti();
-    const { msgs, nota, giorno } = storiaPerClaude(prima.slice(-CV_STORIA));
+    const { msgs, nota, giorno } = storiaPerClaude(prima.slice(-(CMD_CONTESTO * 2 + 6)));
     const rif = {};
     const input = [{ role: "user", content: istruzioniConversa(rif) }, ...msgs,
       { role: "user", content: nota + (giorno && giorno !== today() ? "[oggi] " : "") + testo }];
@@ -14881,7 +15260,7 @@ function turnoHTML(t, i){
   const az = t.azioni || [];
   const aperte = t.stato === "da confermare";
   const ultima = i === conversa().turni.length - 1;
-  return `<div class="cvlei${t.errore ? " err" : ""}">${esc(t.testo)}${ultima && puoParlare() && t.testo ? `<button class="cvleggi" data-cvleggi="${i}" data-parla>${PARLA_ORA ? "Basta così" : "Leggimelo"}</button>` : ""}</div>
+  return `<div class="cvlei${t.errore ? " err" : ""}">${esc(t.testo)}${ultima && puoParlare() && t.testo ? `<button class="cvleggi" data-cvleggi="${i}" data-parla>${PARLA_ORA ? "Basta così" : "Leggimelo"}</button>` : ""}${t.stato === "fatto" ? `<button class="cvleggi" data-cvchiudi="${i}">Chiudi</button>` : ""}</div>
     ${az.length ? `<div class="card cvaz">
       ${az.map((a, k) => `<div class="row cvriga${a.on ? "" : " off"}" style="align-items:flex-start;gap:10px">
         ${aperte ? `<button class="tick${a.on ? " on" : ""}" data-cvon="${i}:${k}" aria-label="${a.on ? "Togli" : "Rimetti"}">${ICO_TICK}</button>` : ""}
@@ -14896,7 +15275,6 @@ function turnoHTML(t, i){
         : `<div class="rmeta" style="padding:8px 14px">${t.stato === "confermate" ? esc(t.esito || "Fatto.") : t.stato === "in corso" ? "Le sto facendo…" : t.stato === "scadute" ? "Non confermate in tempo: se servono ancora, ridimmele." : "Lasciate stare."}</div>`}
     </div>` : ""}`;
 }
-let CV_TUTTI = false;
 let CV_BOZZA = "";   // privata di questa pagina, solo finché rimane aperta
 
 // Il render può arrivare mentre si scrive, anche per una lettura del calendario.
@@ -14920,28 +15298,20 @@ function conservaBozzaChat(){
 
 function conversaHTML(){
   const c = conversa();
-  const quanti = CV_TUTTI ? 40 : 8;
-  const turni = c.turni.slice(-quanti);
-  const da = c.turni.length - turni.length;
-  const T = today(), ieri = addDays(T, -1);
-  let giorno = da > 0 ? giornoDi(c.turni[da - 1].at) : null;
-  const filo = turni.map((t, k) => {
-    const d = giornoDi(t.at);
-    const sep = d !== giorno && (giorno !== null || d !== T) ? `<div class="cvgiorno">${d === T ? "Oggi" : d === ieri ? "Ieri" : esc(cap(dataParlata(d)))}</div>` : "";
-    giorno = d;
-    return sep + turnoHTML(t, da + k);
-  }).join("");
+  const turni = c.turni;
+  const ult = !turni.length && c.ultimo && Date.now() - (c.ultimo.at || 0) < 6 * 3600000 ? c.ultimo : null;
+  const risposta = turni.some(x => x.chi === "lei" && x.stato === "fatto");
   return `<div class="card cvbox">
-    ${da > 0 && !CV_TUTTI ? `<button class="cvprima" id="cv-prima">Messaggi precedenti</button>` : ""}
-    ${turni.length ? `<div class="cvfilo">${filo}</div>` : ""}
+    ${turni.length ? `<div class="cvfilo">${turni.map((x, i) => turnoHTML(x, i)).join("")}</div>` : ""}
+    ${ult ? `<div class="cvfatto"><span>${esc(ult.testo)}</span><button class="cvprima" id="cv-ultimo-x">Ok</button></div>` : ""}
     <div class="cvscrivi">
-      ${areaTesto("cv-t", "", turni.length ? "Rispondi…" : "Rispondi, o dimmi cosa segnare…", 2)}
+      ${areaTesto("cv-t", "", risposta ? "Rispondi, o dammi un altro comando…" : "Dimmi cosa fare…", 2)}
       <div class="btnrow" style="margin-top:8px">
         ${puoDettare() ? `<button class="btn" id="cv-mic" style="flex:1">Parla</button>` : ""}
         <button class="btn primary" id="cv-invia" style="flex:2">Invia</button>
       </div>
-      ${turni.length ? `<div style="text-align:right;margin-top:6px"><button class="cvprima" id="cv-nuova">Ricomincia da capo</button></div>`
-        : `<div class="hint" style="margin-top:6px">${IN_CLAUDE ? "Sull'iPhone puoi dettare con il microfono della tastiera." : ""} Esempio: «aggiungimi la visita alla casa di via Roma martedì alle 15, e devo programmare due cene: una col commercialista e una con Marco». Puoi anche farle domande: «come incastro il notaio giovedì?», «quando ho visto l'avvocato l'ultima volta?».</div>`}
+      ${turni.length ? "" : `<div class="hint" style="margin-top:6px">${IN_CLAUDE ? "Sull'iPhone puoi dettare con il microfono della tastiera. " : ""}Un comando alla volta: quando è fatto, sparisce. Per esempio «aggiungimi la visita in via Roma martedì alle 15» oppure «l'incontro con l'agenzia di venerdì è importante». Puoi anche farle domande.</div>`}
+      ${(S.comandi || []).length ? `<div style="text-align:right;margin-top:6px"><button class="cvprima" id="cv-storico">Gli ultimi comandi</button></div>` : ""}
     </div>
   </div>`;
 }
@@ -14979,9 +15349,9 @@ function bindConversa(){
       on => { mic.classList.toggle("ascolta", on); mic.textContent = on ? "Ti ascolto…" : "Parla"; }, { lunga: true });
   };
   const ferma = document.getElementById("cv-ferma"); if (ferma) ferma.onclick = () => { if (CONV_CTL) CONV_CTL.abort(); else { const t = c.turni[c.turni.length - 1]; if (t && t.stato === "pensa"){ t.stato = "fatto"; t.testo = t.testo || "Va bene, lascio stare."; salvaSolo(); conversaDisegna(); } } };
-  const prima = document.getElementById("cv-prima"); if (prima) prima.onclick = () => { CV_TUTTI = true; conversaDisegna(); };
-  const nuova = document.getElementById("cv-nuova");
-  if (nuova) nuova.onclick = () => { if (!confirm("Ricomincio da capo? I messaggi di prima si cancellano; quello che hai già confermato resta, e anche le cose che tengo a mente.")) return; if (CONV_CTL) CONV_CTL.abort(); ta.value = ""; CV_BOZZA = ""; S.conversa = { turni: [] }; CV_TUTTI = false; save(); conversaDisegna(); };
+  const storico = document.getElementById("cv-storico"); if (storico) storico.onclick = () => apriComandi();
+  const ultX = document.getElementById("cv-ultimo-x"); if (ultX) ultX.onclick = () => { c.ultimo = null; salvaSolo(); conversaDisegna(); };
+  document.querySelectorAll("[data-cvchiudi]").forEach(b => b.onclick = () => { const t = c.turni[+b.dataset.cvchiudi]; if (t && t.stato === "fatto"){ comandoArchivia(t); salvaSolo(); conversaDisegna(); } });
   document.querySelectorAll("[data-cvleggi]").forEach(b => b.onclick = () => { if (PARLA_ORA){ taci(); aggiornaTastoParla(); return; } const t = c.turni[+b.dataset.cvleggi]; if (t){ sbloccaVoce(); parla(t.testo); aggiornaTastoParla(); } });
   document.querySelectorAll("[data-cvon]").forEach(b => b.onclick = () => { const [i, k] = b.dataset.cvon.split(":").map(Number); const a = c.turni[i] && c.turni[i].azioni[k]; if (a){ a.on = !a.on; salvaSolo(); conversaDisegna(); } });
   document.querySelectorAll("[data-cvdopo]").forEach(b => b.onclick = () => { const [i, k] = b.dataset.cvdopo.split(":").map(Number); const a = c.turni[i] && c.turni[i].azioni[k]; if (a){ a.metti = a.metti === false ? true : false; salvaSolo(); conversaDisegna(); } });
@@ -15007,10 +15377,27 @@ function bindConversa(){
       const v = turnoVivo(t) || t;
       v.stato = "confermate";
       v.esito = esito;
+      // il comando è fatto: esce dallo schermo, resta una riga con com'è andata
+      comandoArchivia(v);
+      conversa().ultimo = { testo: esito, at: Date.now() };
       save(); render(); toast(v.esito);
     };
-    if (no) no.onclick = () => { t.stato = "lasciate"; save(); conversaDisegna(); };
+    if (no) no.onclick = () => { t.stato = "lasciate"; comandoArchivia(t); save(); conversaDisegna(); };
   });
+}
+// gli ultimi comandi dati alla segretaria e com'è andata
+function apriComandi(){
+  const lista = (S.comandi || []).slice().reverse();
+  const quando = at => { const d = giornoDi(at); return `${d === today() ? "Oggi" : d === addDays(today(), -1) ? "Ieri" : cap(dataParlata(d))} alle ${toHHMM(new Date(at).getHours() * 60 + new Date(at).getMinutes())}`; };
+  const w = foglio(`<h3>Gli ultimi comandi</h3>
+    <div class="hint" style="margin:-8px 0 12px">Quello che hai chiesto alla segretaria e com'è andata. Quando le dai un comando nuovo, tiene conto di quelli delle ultime sei ore.</div>
+    ${lista.length ? `<div class="card">${lista.map(x => `<div class="row"><div class="rbody">
+      <div class="rmeta">${esc(quando(x.at || Date.now()))}</div>
+      ${x.io ? `<div class="rtitle" style="font-size:15px">${esc(x.io)}</div>` : ""}
+      <div class="rmeta">${esc(x.esito || x.lei || "")}</div></div></div>`).join("")}</div>` : `<div class="empty">Nessun comando.</div>`}
+    <div class="btnrow"><button class="btn danger" id="cm-svuota" style="flex:1">Svuota l'elenco</button><button class="btn ghost" id="cm-x" style="flex:1">Chiudi</button></div>`);
+  w.querySelector("#cm-x").onclick = () => w.remove();
+  armDelete(w.querySelector("#cm-svuota"), "Svuota l'elenco", () => { S.comandi = []; save(); w.remove(); conversaDisegna(); });
 }
 // gli orari possibili per una cosa da programmare
 function sceltaOrario(a, azioni, dopo){
