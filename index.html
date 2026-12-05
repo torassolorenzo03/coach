@@ -395,6 +395,37 @@ button.qtipo{cursor:pointer}
 .iafra span{font-size:11px;color:var(--ink-soft)}
 .iafra b.parola{font-size:15px}
 .iacosa{color:var(--ink);margin-top:4px}
+/* versione 38: in grande quello che serve sempre, il resto in fogli che si aprono */
+.casa .topbar{align-items:flex-start}
+.casa .tb-side{min-width:0;width:64px;height:60px;padding:6px 2px;font-size:10px;letter-spacing:-.02em}
+.tb-side.gira svg{animation:gira .9s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}
+.tbagg{font-size:11.5px;color:var(--ink-faint);margin-top:5px}
+.pbreve{padding:0}
+.pbreve .segbar{margin:0}
+.pbmattino{padding:13px 16px 0}
+.pbapri{display:block;width:100%;text-align:left;background:none;border:0;padding:13px 16px 12px;font:inherit;color:inherit;cursor:pointer}
+.pbapri .brevetxt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;font-size:15.5px;line-height:1.5;margin-top:6px}
+.pbtesta{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.pbora{font-size:12px;color:var(--ink-faint);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dfcard{border-color:var(--accent)}
+.dfsez{display:flex;align-items:baseline;gap:8px;padding:10px 14px 8px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+.dfsez b{font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-soft)}
+.dfsez span{flex:1;font-size:12px;color:var(--ink-faint);font-variant-numeric:tabular-nums}
+.dfsez .cvprima{padding:0 2px;font-size:12.5px}
+.dfvuoto{padding:12px 14px;font-size:14px;color:var(--ink-soft);line-height:1.45;border-bottom:1px solid var(--line)}
+.dfaltre>summary{padding:12px 14px;font-size:13.5px;color:var(--ink-soft);cursor:pointer;border-bottom:1px solid var(--line)}
+.ovbreve{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:13px 14px;font:inherit;color:inherit;cursor:pointer}
+.mtiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mt{border:1px solid var(--line);background:var(--surface);border-radius:var(--radius);padding:12px 9px 10px;text-align:left;color:inherit;display:flex;flex-direction:column;gap:5px;min-height:94px;font:inherit;cursor:pointer;position:relative}
+.mt svg{color:var(--accent)}
+.mtn{font-size:13.5px;font-weight:600;line-height:1.2;letter-spacing:-.01em}
+.mtx{font-size:11.5px;color:var(--ink-soft);line-height:1.3}
+.mt.hot{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--surface))}
+.mtc{position:absolute;top:8px;right:8px;min-width:20px;height:20px;border-radius:10px;background:var(--warn);color:#fff;font-size:11.5px;font-weight:600;display:flex;align-items:center;justify-content:center;padding:0 5px}
+.sztesta{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--bg);margin:-22px calc(-1 * var(--pad)) 14px;padding:14px var(--pad) 10px;border-bottom:1px solid var(--line)}
+.sztesta h3{margin:0;font-size:20px}
+.sztesta .btn{padding:8px 14px;font-size:13.5px}
 .cvscrivi textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:16px;line-height:1.45;resize:vertical}
 .pjbar{height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden}
 .pjbar div{height:100%;background:var(--accent)}
@@ -612,7 +643,7 @@ function applyTheme(){
 let S = null;
 let TAB = "oggi";
 const LS_KEY = "coach.state.v1";
-const VERSIONE_APP = 37;
+const VERSIONE_APP = 38;
 
 async function loadState(){
   let local = null;
@@ -846,7 +877,7 @@ function busyLabeled(dateStr){
   for (const x of (S.dafissare || [])){
     const f = x.fissato;
     if (x.stato !== "fissato" || !f || f.d !== dateStr || typeof f.s !== "number") continue;
-    if (fxEventoGcal(x)) continue;
+    if (fxEventoGcal(x) || fxTolto(x)) continue;
     out.push({ s: f.s, e: f.e || Math.min(1439, f.s + (+x.durata || 60)), label: x.titolo, src: "fx", ref: "fx:" + x.id });
   }
   // la strada per andare e per tornare: occupa il tempo anche lei
@@ -1370,6 +1401,10 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":
 // Ridisegna la scheda. Torna in cima solo quando cambi scheda: se resti
 // dove sei, la pagina non deve saltare sotto le dita.
 let LAST_TAB = null;
+// versione 38: il foglio di una sezione aperto (il punto, i consigli, i progetti…), che si ridisegna con la pagina;
+// l'ultima volta che la schermata è stata disegnata (parte del giorno, saluto, giorno); quando la pagina è pronta
+let SEZ = null, VISTA_CHIAVE = "", AVVIATA = false;
+let AGG_IN_CORSO = false, PUNTO_AUTO_AT = 0, RITORNO_AT = 0, VIA_AT = 0, VIVA_AT = Date.now();
 function render(){
   const ripristinaBozza = conservaBozzaChat();
   // un campo ancora attivo (un orario appena scelto) si lascia prima di ridisegnare: se sparisse
@@ -1393,6 +1428,8 @@ function render(){
   LAST_TAB = TAB;
   ripristinaBozza();
   window.scrollTo(0, y);
+  // un foglio di sezione aperto si ridisegna con i dati nuovi
+  if (SEZ){ if (SEZ.w.isConnected) try { SEZ.disegna(); } catch(e){ console.error(e); } else SEZ = null; }
 }
 
 /* ============================================================
@@ -1805,7 +1842,7 @@ function renderOggi(){
 
   el.innerHTML = `
   <div class="wrap">
-    <button class="btn ghost" id="torna-arch" style="padding:6px 12px;font-size:13px;margin-top:16px">&larr; Archivio</button>
+    <button class="btn ghost" id="torna-arch" style="padding:6px 12px;font-size:13px;margin-top:16px">&larr; ${PROG_DA === "oggi" ? "Segretaria" : "Archivio"}</button>
     <div class="topbar" style="padding-top:12px">
       <button class="tb-main" id="tb-open">
         <div class="dayname">${GG[d.getDay()]} ${prettyDate(T)}<span class="dot" style="padding:0 6px">·</span><span class="ora" id="tb-ora">${toHHMM(nowMin())}</span></div>
@@ -3260,7 +3297,7 @@ function bindAll(){
   });
   el.querySelectorAll("[data-revvedi]").forEach(b => b.onclick = () => openRevisioneVista(b.dataset.revvedi));
   one("crono", () => openCrono());
-  one("torna-arch", () => { TAB = "base"; PROGSUB = null; render(); });
+  one("torna-arch", () => { const daOggi = PROG_DA === "oggi" && TAB === "giornata"; PROG_DA = null; TAB = daOggi ? "oggi" : "base"; PROGSUB = null; render(); });
   one("arch-giornata", () => { TAB = "giornata"; render(); });
   one("arch-guardaroba", () => { TAB = "guardaroba"; GDSUB = "capi"; render(); });
   one("arch-io", () => { TAB = "io"; render(); });
@@ -5155,6 +5192,7 @@ function patchToday(){
     const d = closeTarget();
     if (d){ const q = progressOn(d); cm.textContent = `${d !== T ? `${GG[dow(d)]} ${prettyDate(d)} · ` : ""}${q.pct}%, ${q.done} cose su ${q.total}.`; }
   }
+  patchDaFare();
 }
 
 function toggleDone(id){
@@ -8964,6 +9002,15 @@ async function fxMandaMolti(coppie, dopo){
 }
 
 // l'evento di Google di una cosa fissata da qui (per chiave, o per id del telefono finché Google non la sincronizza)
+// un impegno messo su Google da Coach e poi tolto da Google: una lettura completa, fatta dopo, non lo trova più
+function fxTolto(x){
+  const f = x && x.stato === "fissato" ? x.fissato : null;
+  if (!f || !f.key || !IN_CLAUDE || !S.gcalOn || GCAL.status !== "ok" || !GAPI.at || GAPI.codice) return false;
+  if (GAPI.at < (f.at || 0) + 20000) return false;            // letto prima che Google lo avesse
+  const T = today();
+  if (!f.d || f.d < addDays(T, -20) || f.d > addDays(T, 89)) return false;
+  return !fxEventoGcal(x);
+}
 function fxEventoGcal(x){
   const f = x.fissato;
   if (!f) return null;
@@ -13647,7 +13694,12 @@ function renderSegretaria(){
         <div class="dayname">${GG[d.getDay()]} ${prettyDate(T)}<span class="dot" style="padding:0 6px">·</span><span class="ora" id="tb-ora">${toHHMM(nowMin())}</span></div>
         <div class="datebig">${pausa ? "Sei via." : saluto()}</div>
         ${!pausa && fasciaOra() === "mattina" ? "" : `<div class="tb-note"><span>${esc(pausa ? "La segretaria aspetta che torni." : rigaGiorno(T))}</span></div>`}
+        ${IN_CLAUDE && S.gcalOn && GAPI.at ? `<div class="tbagg" id="tb-agg">Calendario letto alle ${oraDi(GAPI.at)}</div>` : ""}
       </div>
+      <button class="tb-side${AGG_IN_CORSO ? " gira" : ""}" id="casa-agg" aria-label="Aggiorna">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.9-3.5"/><path d="M4 3.5v4.5h4.5"/><path d="M4 13a8 8 0 0 0 14.9 3.5"/><path d="M20 20.5V16h-4.5"/></svg>
+        Aggiorna
+      </button>
       <button class="tb-side" id="casa-opz" aria-label="Impostazioni">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
         Impostazioni
@@ -13665,35 +13717,327 @@ function renderSegretaria(){
 
     ${pausa ? "" : `<section class="riq" data-riq="arrivo">${inArrivoHTML()}</section>`}
     ${pausa ? "" : `<section class="riq" data-riq="punto">${puntoCardHTML(qs)}</section>`}
+    ${pausa ? "" : `<section class="riq" data-riq="dafare">${daFareHTML(T)}</section>`}
+    ${pausa ? "" : oggiVediBreveHTML()}
     <section class="riq" id="cv-sez">${conversaHTML()}</section>
+    ${attesaGoogle.length ? `<section class="riq" data-riq="attesa"><div class="hrow"><h2>Mandati a Google Calendar</h2></div><div class="card">${attesaGoogle.map(fxAttesaHTML).join("")}</div></section>` : ""}
     ${pausa || !giornoPianifica(T) || settimanaFatta(settimanaDi(T).lun) ? "" : `<div class="card breve" style="margin-top:12px">
       <div class="brevetxt">È il giorno per pianificare la settimana: cinque minuti, quando vuoi.</div>
       <div class="btnrow" style="margin-top:10px"><button class="btn primary" id="casa-sett2" style="flex:1">Pianifichiamo la settimana</button></div></div>`}
-    ${pausa ? "" : `<section class="riq" data-riq="promemoria">${promemoriaCardHTML()}</section>`}
-    ${pausa ? "" : `<section class="riq" data-riq="piano">${pianoCardHTML(T)}</section>`}
-    ${pausa ? "" : `<section class="riq" data-riq="programmare">${sezioneDomandeHTML("Da programmare", prog, fxAperti().length ? "" : "Niente da programmare. Quello che mi dici senza giorno e ora finisce qui, e ti propongo io quando farlo.", "casa-coll1")}
-      ${attesaGoogle.length ? `<div class="card" style="margin-top:9px">${attesaGoogle.map(fxAttesaHTML).join("")}</div>` : ""}</section>`}
-    ${pausa ? "" : `<section class="riq" data-riq="consigli">${sezioneDomandeHTML("I consigli", cons, "", "casa-coll2")}</section>`}
-    ${pausa ? "" : `<section class="riq" data-riq="progetti">${progettiHTML()}</section>`}
-    ${pausa || !gd().capi.length || nowMin() >= 20 * 60 ? "" : `<section class="riq" data-riq="vestiti"><div class="hrow"><h2>Cosa mi metto</h2></div>${cosaMiMettoHTML(T)}</section>`}
-
-    <div class="casalink">
-      <button class="btn" id="casa-sett">La settimana</button>
-      <button class="btn" id="casa-mesi">I prossimi mesi</button>
-      <button class="btn" id="casa-persone">Persone</button>
-      <button class="btn" id="casa-adesso">Cosa riesco a fare adesso?</button>
-      <button class="btn" id="casa-guardaroba">Guardaroba</button>
-      <button class="btn" id="casa-rimedia">Rimedia la giornata</button>
-      <button class="btn" id="casa-giornata">La giornata completa</button>
-    </div>
+    <section class="riq" data-riq="altro">${casaTilesHTML(T, prog, cons)}</section>
     <div style="text-align:center;font-size:11.5px;color:var(--ink-faint);padding:14px 0 4px">versione ${VERSIONE_APP}${inApp() ? ` · app Android ${esc(natVersione())}` : ""}</div>
   </div>`;
   bindAll();
   bindCasa();
+  VISTA_CHIAVE = chiaveVista();
+  // il punto scritto prima che il calendario cambiasse si riscrive (al massimo ogni tre minuti)
+  if (!pausa) puntoControlla();
   // il punto: lo scrive Claude una volta per parte del giorno (mattina, pomeriggio, sera)
   if (!pausa && claudePronto() && !puntoDi(T) && !puntoErroreDi(T) && !PUNTO_IN_CORSO && !PERMESSO_IN_CORSO) setTimeout(() => { if (TAB === "oggi" && !puntoDi(today())) puntoScrivi(false); }, 300);
   // la segretaria legge gli impegni in arrivo (una volta per impegno, finché non cambia)
   if (!pausa && claudePronto() && !PERMESSO_IN_CORSO && !LETTURE_IN_CORSO) setTimeout(() => { if (TAB === "oggi") letturePrepara(); }, 1500);
+}
+
+/* ---------- VERSIONE 38: AGGIORNARE ----------
+   Ogni volta che torni nell'app (o tocchi Aggiorna) la schermata si rifà con l'ora giusta, il calendario si
+   rilegge se l'ultima lettura ha più di mezzo minuto e il punto si riscrive se il calendario è cambiato. */
+const oraDi = ms => { const d = new Date(ms); return toHHMM(d.getHours() * 60 + d.getMinutes()); };
+const chiaveVista = () => `${today()}|${fasciaOra()}|${saluto()}`;
+// il solo foglio aperto è quello di una sezione, e non ci stai scrivendo dentro: si può ridisegnare
+function soloSezione(){
+  const f = document.querySelectorAll(".sheet");
+  if (f.length !== 1 || !SEZ || f[0] !== SEZ.w) return false;
+  const a = document.activeElement;
+  return !(a && SEZ.w.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+}
+function puoiRidisegnare(){ return !document.querySelector(".sheet") || soloSezione(); }
+function ridisegnaSePuoi(){
+  const o = document.getElementById("tb-ora");
+  if (o) o.textContent = toHHMM(nowMin());
+  if (!S || !["oggi", "giornata"].includes(TAB) || !puoiRidisegnare()) return;
+  const a = document.activeElement;
+  if (a && el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;     // stai scrivendo: aspetto
+  render();
+}
+function alRitorno(forza){
+  if (!AVVIATA || !S || document.hidden) return;
+  const ora = Date.now();
+  if (!forza && ora - RITORNO_AT < 4000) return;          // visibilità, pageshow e focus arrivano insieme
+  RITORNO_AT = ora; VIVA_AT = ora;
+  if (S.lastRun !== today()) try { runEngine(); } catch(e){}
+  ridisegnaSePuoi();
+  if (IN_CLAUDE){
+    if (S.gcalOn && CAP.mcp && !PERMESSO_IN_CORSO && ora - (GAPI.at || 0) > 30000) gcalAggiorna(true);
+    else puntoControlla();
+  } else if (S.gcalOn && gcalSupported()){
+    try { gcalRead(); runEngine(); } catch(e){}
+    ridisegnaSePuoi();
+  }
+}
+// il tasto Aggiorna: rilegge il calendario adesso e, se serve, riscrive il punto
+async function aggiornaTutto(){
+  if (AGG_IN_CORSO) return;
+  AGG_IN_CORSO = true;
+  const b = document.getElementById("casa-agg"); if (b) b.classList.add("gira");
+  const firma = () => JSON.stringify((GCAL.list || []).map(g => [g.key, g.date, g.s, g.e, g.label]));
+  const prima = firma();
+  let esito = "Aggiornato.";
+  try {
+    if (S.lastRun !== today()) try { runEngine(); } catch(e){}
+    if (IN_CLAUDE && S.gcalOn && CAP.mcp){
+      const ok = await gcalAggiorna(true);
+      esito = !ok ? (GAPI.errore || "Non riesco a leggere il calendario adesso.")
+        : prima !== firma() ? "Calendario riletto: c'erano delle novità." : "Calendario riletto: niente di nuovo.";
+    } else if (!IN_CLAUDE && S.gcalOn && gcalSupported()){
+      gcalRead(); runEngine();
+      esito = prima !== firma() ? "Calendario riletto: c'erano delle novità." : "Calendario riletto: niente di nuovo.";
+    }
+    if (!IN_CLAUDE && syncPronto()) try { await sincronizza(); } catch(e){}
+    // il punto: se il calendario è cambiato, o se è di più di mezz'ora fa, lo riscrive
+    const p = puntoDi(today());
+    if (p && claudePronto() && !PUNTO_IN_CORSO && !isPaused() && (puntoVecchio(p) || Date.now() - p.at > 30 * 60000)){
+      PUNTO_AUTO_AT = Date.now(); puntoScrivi(true); esito += " Riscrivo il punto.";
+    }
+  } catch(e){ esito = "Non sono riuscito ad aggiornare: " + (e && e.message ? e.message : e); }
+  finally {
+    AGG_IN_CORSO = false;
+    if (TAB === "oggi" && puoiRidisegnare()) render();
+    else { const x = document.getElementById("casa-agg"); if (x) x.classList.remove("gira"); }
+    toast(esito);
+  }
+}
+
+/* ---------- VERSIONE 38: I FOGLI DELLE SEZIONI ----------
+   Nella schermata restano grandi le cose di tutti i giorni; il resto si apre in un foglio che si ridisegna
+   da solo quando cambia qualcosa (render lo rifà). */
+function apriSezione(titolo, corpo, lega){
+  if (SEZ) try { SEZ.w.remove(); } catch(e){}
+  const w = foglio(`<div class="sztesta"><h3>${esc(titolo)}</h3><button class="btn ghost" data-szx>Chiudi</button></div><div class="szcorpo"></div>`);
+  const box = w.querySelector(".szcorpo");
+  const sez = { w, titolo };
+  sez.disegna = () => { box.innerHTML = corpo(); if (lega) lega(box); };
+  sez.chiudi = () => { w.remove(); if (SEZ === sez) SEZ = null; if (!document.querySelector(".sheet")) render(); };
+  w.querySelector("[data-szx]").onclick = sez.chiudi;
+  SEZ = sez;
+  sez.disegna();
+  return sez;
+}
+// la testata di una sezione (il titolo grigio): nel foglio c'è già il titolo grande
+const senzaTesta = html => String(html || "").replace(/^\s*<div class="hrow"><h2[^>]*>[\s\S]*?<\/h2>[\s\S]*?<\/div>/, "");
+
+function apriProgrammare(){
+  apriSezione("Da programmare", () => {
+    const qs = isPaused() ? [] : domande(today()).filter(q => TIPI_PROGRAMMARE.includes(q.tipo));
+    const senza = fxAperti().length;
+    return senzaTesta(sezioneDomandeHTML("Da programmare", qs, "Niente da decidere adesso. Quello che dici alla segretaria senza giorno e ora finisce qui, e ti propone lei quando farlo.", "sz-coll"))
+      + (senza ? `<div class="btnrow" style="margin-top:12px"><button class="btn wide" id="sz-fissare">Tutte le cose senza data (${senza})</button></div>` : "");
+  }, box => {
+    bindDomande(box, () => render(), () => {});
+    const c = box.querySelector("#sz-coll"); if (c) c.onclick = () => openColloquio();
+    const f = box.querySelector("#sz-fissare"); if (f) f.onclick = () => { const s = SEZ; PROGSUB = "fissare"; PROG_DA = "oggi"; TAB = "base"; if (s) s.chiudi(); else render(); };
+  });
+}
+function apriConsigli(){
+  apriSezione("I consigli", () => {
+    const qs = isPaused() ? [] : domande(today()).filter(q => !TIPI_PROGRAMMARE.includes(q.tipo));
+    return senzaTesta(sezioneDomandeHTML("I consigli", qs, "Per ora nessun consiglio: quando vede un problema (poco tempo per spostarti, una scadenza vicina, una persona da sentire) te lo dice qui.", "sz-coll"));
+  }, box => {
+    bindDomande(box, () => render(), () => {});
+    const c = box.querySelector("#sz-coll"); if (c) c.onclick = () => openColloquio();
+  });
+}
+function apriProgetti(){
+  apriSezione("I progetti", () => senzaTesta(progettiHTML())
+    || `<div class="card"><div class="empty" style="padding:14px">Nessun progetto aperto. Un progetto è un lavoro lungo con una scadenza: dillo alla segretaria, per esempio «progetto ristrutturazione via Po, 20 ore entro il 15 gennaio», e lei lo divide nei giorni.</div></div>`,
+    box => bindProgetti(box));
+}
+function apriPianoOggi(){
+  apriSezione("Il piano di oggi", () => senzaTesta(pianoCardHTML(today())), box => {
+    box.querySelectorAll("#pc-apri").forEach(b => b.onclick = () => openPianoGiorno(today()));
+    const q = id => box.querySelector("#" + id);
+    if (q("pc-domani")) q("pc-domani").onclick = () => openPianoGiorno(addDays(today(), 1));
+    if (q("pc-sera")) q("pc-sera").onclick = () => openPianoGiorno(today());
+    box.querySelectorAll("[data-pbtick]").forEach(b => b.onclick = () => {
+      const p = pianoDelGiorno(today()); if (!p) return;
+      const x = p.blocchi.find(y => y.id === b.dataset.pbtick); if (!x) return;
+      x.fatto = x.fatto ? null : true; if (x.fatto) progettoDaBlocco(x); save(); render();
+    });
+  });
+}
+function apriVestiti(){
+  if (!gd().capi.length){ TAB = "guardaroba"; GDSUB = "capi"; render(); return; }
+  apriSezione("Cosa mi metto", () => cosaMiMettoHTML(today()) + `<div class="btnrow" style="margin-top:12px"><button class="btn wide" data-gdapri>Tutto il guardaroba</button></div>`,
+    box => { if (typeof bindCosaMiMetto === "function") bindCosaMiMetto(box); });
+}
+function legaPmGoogle(root){
+  root.querySelectorAll("[data-pmgoogle]").forEach(b => b.onclick = () => { b.disabled = true; b.textContent = "Scrivo…"; promemoriaSuGoogle(b.dataset.pmgoogle, b.dataset.pmd).then(ok => { b.disabled = false; b.textContent = ok ? "Sono nell'evento" : "Mettili nell'evento su Google"; }); });
+}
+function apriOggiVedi(){
+  apriSezione("Chi vedi", () => promemoriaCardHTML() || `<div class="card"><div class="empty" style="padding:14px">Niente da dire o da ricordare per ora.</div></div>`, box => {
+    legaPmGoogle(box);
+    box.querySelectorAll("[data-pe]").forEach(b => b.onclick = () => openPersona(b.dataset.pe));
+    box.querySelectorAll("[data-piano]").forEach(b => b.onclick = () => openPiano(b.dataset.piano));
+    box.querySelectorAll("[data-dd]").forEach(b => b.onclick = () => openDaDire(b.dataset.dd));
+    box.querySelectorAll("[data-ddok]").forEach(b => b.onclick = () => { const x = (S.dadire || []).find(y => y.id === b.dataset.ddok); if (x){ x.fatto = today(); save(); render(); } });
+  });
+}
+// chi vedi oggi (o domani, la sera) e cosa dirgli: una riga sola, il resto nel foglio
+function oggiVediBreveHTML(){
+  const T = today();
+  let d = T, lista = promemoriaDel(T), quando = "Oggi";
+  if (!lista.length && fasciaOra() === "sera"){ d = addDays(T, 1); lista = promemoriaDel(d); quando = "Domani"; }
+  const fino = fasciaOra() === "sera" ? addDays(T, 1) : T;
+  const prossimo = impegniTra(T, fino).find(e => (e.d > T || e.s >= nowMin()) && eIncontro(e) && personeDi(e).length);
+  const pendenti = prossimo ? sospesiIncontro(prossimo) : [];
+  if (!lista.length && !pendenti.length) return "";
+  let titolo, meta;
+  if (lista.length){
+    const chi = [...new Set(lista.flatMap(x => x.chi.map(p => p.nome)))];
+    const cose = lista.reduce((n, x) => n + x.dire.length, 0);
+    titolo = `${quando} vedi ${chi.length ? elenco(chi) : minuscola(lista[0].ev.titolo)}`;
+    meta = `${cose === 1 ? "una cosa da dire" : cose + " cose da dire"} · ${d === T ? "alle" : "domani alle"} ${orario(lista[0].ev.s)}`;
+  } else {
+    titolo = `Prima di ${prossimo.titolo}`;
+    meta = `${pendenti.length === 1 ? "una cosa in sospeso" : pendenti.length + " cose in sospeso"} · ${prossimo.d === T ? "oggi" : "domani"} alle ${orario(prossimo.s)}`;
+  }
+  return `<section class="riq" data-riq="oggivedi"><button class="card ovbreve" id="casa-oggivedi">
+    <div class="rbody"><div class="adlab">Chi vedi</div><div class="rtitle" style="margin-top:3px">${esc(titolo)}</div><div class="rmeta">${esc(meta)}</div></div>
+    <span class="rmeta" aria-hidden="true" style="font-size:18px">›</span></button></section>`;
+}
+
+/* ---------- VERSIONE 38: DA FARE OGGI ----------
+   La routine della parte del giorno, le attività e i promemoria di oggi: sempre in vista, si spuntano con un tocco. */
+function daFareVoci(T){
+  const cur = currentFascia();
+  const fascia = cur || nextFascia() || null;
+  const acts = todaysActs().slice().sort((a, b) => (isDone(T, a.id) - isDone(T, b.id))
+    || toMin(a.win.start) - toMin(b.win.start) || toMin(a.win.end) - toMin(b.win.end));
+  return { cur, fascia, acts, rem: isPaused() ? [] : remindersOn(T) };
+}
+function daFareConta(T){
+  const { fascia, acts, rem } = daFareVoci(T);
+  const D = fascia ? fasciaDay(fascia) : T, items = fascia ? fascia.items : [];
+  return { tot: items.length + acts.length + rem.length,
+    fatte: items.filter(i => rDone(D, i.id)).length + acts.filter(a => isDone(T, a.id)).length + rem.filter(r => readToday(T, r.id)).length };
+}
+function daFareAttHTML(a, T, n){
+  const fatta = isDone(T, a.id);
+  const s = toMin(a.win.start), e = toMin(a.win.end);
+  const adesso = !fatta && s <= n && n < e, passata = !fatta && e <= n;
+  return `<div class="row ${fatta ? "done" : ""}" data-row="${a.id}">
+    <button class="tick" data-tick="${a.id}" aria-label="Fatta: ${esc(a.name)}">${ICO_TICK}</button>
+    <div class="rbody"><div class="rtitle">${esc(a.name)}</div>
+      <div class="rmeta">${a.win.start}–${a.win.end}${a.dur ? `<span class="dot">·</span>${durLabel(a.dur)}` : ""}${passata ? `<span class="dot">·</span><span style="color:var(--warn)">ancora da fare</span>` : ""}</div></div>
+    ${adesso ? `<span class="vadesso">adesso</span>` : ""}
+  </div>`;
+}
+function daFareHTML(T){
+  const n = nowMin();
+  const { cur, fascia, acts, rem } = daFareVoci(T);
+  const altre = S.routines.filter(r => r !== fascia && r.items.length);
+  const { tot, fatte } = daFareConta(T);
+  const righe = [];
+  const testa = (titolo, sotto, rout) => `<div class="dfsez"><b>${esc(titolo)}</b><span>${sotto}</span>${rout !== undefined ? `<button class="cvprima" data-rout="${rout}">Modifica</button>` : ""}</div>`;
+  if (fascia){
+    const D = fasciaDay(fascia);
+    const domani = !cur && toMin(fascia.start) <= n;
+    const conta = fascia.items.length ? ` · ${fascia.items.filter(i => rDone(D, i.id)).length}/${fascia.items.length}` : "";
+    righe.push(testa(`${cur ? "Routine" : "Prossima routine"} · ${fascia.name}`, `${domani ? "domani " : ""}${fascia.start}–${fascia.end}${conta}`, fascia.id));
+    righe.push(fascia.items.length ? fascia.items.map(i => routineItemHTML(i, D)).join("")
+      : `<div class="dfvuoto">Nella fascia «${esc(fascia.name)}» non c'è ancora niente da spuntare. Tocca Modifica e aggiungi le cose che fai ogni giorno a quell'ora.</div>`);
+  } else if (!S.routines.length){
+    righe.push(`<div class="dfvuoto">Non hai ancora una routine: le cose di ogni mattina e di ogni sera, da spuntare qui. <button class="cvprima" data-rout="">Preparala</button></div>`);
+  }
+  if (acts.length){
+    righe.push(testa("Attività di oggi", `${acts.filter(a => isDone(T, a.id)).length}/${acts.length}`));
+    righe.push(acts.map(a => daFareAttHTML(a, T, n)).join(""));
+  }
+  if (rem.length){
+    righe.push(testa("Promemoria", `${rem.filter(r => readToday(T, r.id)).length}/${rem.length} letti`));
+    righe.push(rem.map(r => reminderHTML(r, T)).join(""));
+  }
+  if (altre.length) righe.push(`<details class="dfaltre"><summary>Le altre routine: ${esc(elenco(altre.map(r => r.name)))}</summary>${altre.map(r => {
+    const D = fasciaDay(r);
+    return testa(r.name, `${r.start}–${r.end} · ${r.items.filter(i => rDone(D, i.id)).length}/${r.items.length}`, r.id) + r.items.map(i => routineItemHTML(i, D)).join("");
+  }).join("")}</details>`);
+  return `<div class="hrow"><h2>Da fare oggi</h2>${tot ? `<span class="hsub" id="df-n">${fatte} su ${tot}</span>` : ""}</div>
+  <div class="card dfcard">${righe.join("")}
+    <div class="segbar"><button class="btn" id="df-giornata">Tutta la giornata</button><button class="btn" id="df-routine">Le routine</button></div>
+  </div>`;
+}
+function bindDaFare(root){
+  root.querySelectorAll("[data-tick]").forEach(b => b.onclick = () => toggleDone(b.dataset.tick));
+  root.querySelectorAll("[data-rtick]").forEach(b => b.onclick = () => toggleRoutine(b.dataset.rtick));
+  root.querySelectorAll("[data-rem]").forEach(b => b.onclick = () => openReminder(b.dataset.rem));
+  root.querySelectorAll("[data-rout]").forEach(b => b.onclick = () => openRoutine(b.dataset.rout));
+  const g = root.querySelector("#df-giornata"); if (g) g.onclick = () => { PROG_DA = "oggi"; TAB = "giornata"; render(); };
+  const r = root.querySelector("#df-routine"); if (r) r.onclick = () => { PROGSUB = "routine"; PROG_DA = "oggi"; TAB = "base"; render(); };
+}
+// dopo una spunta: il riquadro si rifà da solo (i conti, le righe), la pagina resta dov'è
+function patchDaFare(){
+  const box = document.querySelector('[data-riq="dafare"]');
+  if (!box || TAB !== "oggi") return;
+  const aperte = !!box.querySelector("details.dfaltre[open]");
+  box.innerHTML = daFareHTML(today());
+  if (aperte){ const d = box.querySelector("details.dfaltre"); if (d) d.open = true; }
+  bindDaFare(box);
+}
+
+/* ---------- VERSIONE 38: TUTTO IL RESTO ----------
+   Mattonelle piccole: ognuna apre il suo foglio o la sua pagina. Si accendono quando c'è qualcosa da fare. */
+const ICO_CASA = {
+  piano: `<path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6.2l1.5 1.5 2.5-3M3.5 12.2l1.5 1.5 2.5-3"/><circle cx="5.2" cy="18" r="1.1"/>`,
+  programmare: ICO.fissare,
+  consigli: `<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z"/>`,
+  settimana: ICO.impegni,
+  mesi: `<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18M7.5 14h2M11 14h2M14.5 14h2M7.5 17.5h2M11 17.5h2"/>`,
+  giornata: ICO.attivita,
+  adesso: ICO.routine,
+  rimedia: `<path d="M3.5 12a8.5 8.5 0 1 0 2.8-6.3L3.5 8.3"/><path d="M3.5 3.5v4.8h4.8"/>`,
+  progetti: `<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2.5h6.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/>`,
+  persone: ICO.persone,
+  riunioni: ICO.riunioni,
+  vestiti: `<path d="M12 7.5a2 2 0 1 1 2-2"/><path d="M12 7.5v1L3.2 14.6A1.4 1.4 0 0 0 4 17.2h16a1.4 1.4 0 0 0 .8-2.6L12 8.5"/>`
+};
+function pianoNota(T){
+  const p = pianoDelGiorno(T);
+  if (p && p.stato === "confermato"){
+    const bl = p.blocchi || [], fatte = bl.filter(b => b.fatto).length;
+    return { nota: bl.length ? `${fatte} su ${bl.length} fatte` : "confermato", hot: nowMin() >= toMin(S.closeAt || "21:00") && fatte < bl.length };
+  }
+  let scelti = 0;
+  try { const prova = bozzaValida(p, T) ? p : proponiPiano(T, p ? (p.blocchi || []).filter(b => b.gia) : []); scelti = prova.blocchi.filter(b => b.scelto && !b.gia).length; } catch(e){}
+  return { nota: scelti ? `${scelti === 1 ? "una cosa" : scelti + " cose"} da confermare` : "niente da aggiungere", hot: scelti > 0 && nowMin() < 18 * 60 };
+}
+function casaTilesHTML(T, prog, cons){
+  const v = [];
+  const t = (id, nome, nota, hot, n) => v.push(`<button class="mt${hot ? " hot" : ""}" id="mt-${id}">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICO_CASA[id]}</svg>
+      <div class="mtn">${nome}</div>${nota ? `<div class="mtx">${esc(nota)}</div>` : ""}${n ? `<span class="mtc">${n}</span>` : ""}</button>`);
+  const pausa = isPaused();
+  const pn = pausa ? { nota: "", hot: false } : pianoNota(T);
+  t("piano", "Il piano di oggi", pn.nota, pn.hot, 0);
+  const senza = fxAperti().length;
+  t("programmare", "Da programmare", prog.length ? (prog.length === 1 ? "una da decidere" : `${prog.length} da decidere`) : senza ? `${senza} senza data` : "niente", prog.length > 0, prog.length);
+  t("consigli", "I consigli", cons.length ? (cons.length === 1 ? "uno nuovo" : `${cons.length} nuovi`) : "niente di nuovo", cons.length > 0, cons.length);
+  const daPian = !pausa && giornoPianifica(T) && !settimanaFatta(settimanaDi(T).lun);
+  t("settimana", "La settimana", daPian ? "da pianificare" : "i prossimi 7 giorni", daPian, 0);
+  t("mesi", "I prossimi mesi", "il quadro", false, 0);
+  t("giornata", "Tutta la giornata", "in ordine di ora", false, 0);
+  t("adesso", "Cosa faccio adesso?", "nel tempo libero", false, 0);
+  t("rimedia", "Rimedia la giornata", "se sei in ritardo", false, 0);
+  const pr = progettiAperti();
+  const indietro = pr.filter(p => { try { return progettoConti(p).inRitardo; } catch(e){ return false; } }).length;
+  t("progetti", "Progetti", pr.length ? `${pr.length} ${pr.length === 1 ? "aperto" : "aperti"}${indietro ? `, ${indietro} indietro` : ""}` : "nessuno aperto", indietro > 0, 0);
+  const pp = persone();
+  const cpl = pp.filter(p => { const g = compleannoFra(p, T); return g === 0 || g === 1; }).length;
+  const sentire = pp.filter(p => daSentire(p, T) !== null).length;
+  t("persone", "Persone", cpl ? (cpl === 1 ? "un compleanno" : `${cpl} compleanni`) : sentire ? `${sentire} da sentire` : `${pp.length} in rubrica`, cpl > 0 || sentire > 0, 0);
+  let daScr = 0;
+  try { daScr = impegniTra(addDays(T, -14), T).filter(ev => (ev.d < T || ev.e <= nowMin()) && eIncontro(ev) && !pianoDi(ev.ref).esito).length; } catch(e){}
+  t("riunioni", "Riunioni", daScr ? `${daScr} ${daScr === 1 ? "verbale" : "verbali"} da scrivere` : "incontri e verbali", daScr > 0, daScr);
+  t("vestiti", "Cosa mi metto", gd().capi.length ? "per oggi" : "il guardaroba", false, 0);
+  return `<div class="hrow"><h2>Tutto il resto</h2></div><div class="mtiles">${v.join("")}</div>`;
 }
 
 // Tempo utile: solo lettura, dalla disponibilità di questo momento a una singola proposta.
@@ -13824,7 +14168,7 @@ function bindCasa(){
   const one = (id, fn) => { const x = el.querySelector("#" + id); if (x) x.onclick = fn; };
   one("casa-opz", () => { TAB = "opzioni"; OPTSUB = null; render(); });
   one("punto-leggi", () => { if (PARLA_ORA){ taci(); aggiornaTastoParla(); return; } sbloccaVoce(); parla(puntoTesto()); aggiornaTastoParla(); });
-  one("punto-rifai", () => puntoScrivi(true));
+  one("punto-rifai", () => { puntoScrivi(true); const n = document.getElementById("punto-nota"); if (n && PUNTO_IN_CORSO) n.textContent = "Lo riscrivo con il calendario di adesso…"; });
   const dettagli = el.querySelector("#punto-completo");
   if (dettagli) dettagli.ontoggle = () => { if (dettagli.isConnected) PUNTO_CHIUSO = dettagli.open ? "" : today(); };
   one("punto-decidi", () => {
@@ -13837,6 +14181,23 @@ function bindCasa(){
   });
   bindConversa();
   bindProgetti(el);
+  bindDaFare(el);
+  one("casa-agg", () => aggiornaTutto());
+  one("punto-apri", apriPunto);
+  one("punto-tutto", apriPunto);
+  one("casa-oggivedi", apriOggiVedi);
+  one("mt-piano", apriPianoOggi);
+  one("mt-programmare", apriProgrammare);
+  one("mt-consigli", apriConsigli);
+  one("mt-settimana", () => openSettimana());
+  one("mt-mesi", apriMesi);
+  one("mt-giornata", () => { PROG_DA = "oggi"; TAB = "giornata"; render(); });
+  one("mt-adesso", apriAdesso);
+  one("mt-rimedia", () => openRimedia());
+  one("mt-progetti", apriProgetti);
+  one("mt-persone", () => { PROGSUB = "persone"; PROG_DA = "oggi"; TAB = "base"; render(); });
+  one("mt-riunioni", () => { PROGSUB = "riunioni"; PROG_DA = "oggi"; TAB = "base"; render(); });
+  one("mt-vestiti", apriVestiti);
   one("casa-adesso", apriAdesso);
   one("casa-mesi", apriMesi);
   one("ia-mesi", apriMesi);
@@ -14172,7 +14533,7 @@ ${righe.join("\n")}`;
   } catch(e){ /* resta la lettura con le regole */ }
   finally {
     LETTURE_IN_CORSO = false;
-    if (TAB === "oggi" && !document.querySelector(".sheet")) render();
+    if (TAB === "oggi" && puoiRidisegnare()) render();
   }
 }
 
@@ -14202,7 +14563,7 @@ function inArrivoHTML(){
   return `<div class="hrow"><h2>In arrivo</h2><button class="cvprima" id="ia-mesi">I prossimi mesi</button></div>
     ${top ? `<div class="card iacard">${top}</div>` : ""}
     ${resto ? `<div class="card"${top ? ` style="margin-top:8px"` : ""}>${resto}</div>` : ""}
-    ${top ? "" : `<div class="hint">Tocca un impegno per segnarlo come importante: starà qui in cima da qualche giorno prima, e la segretaria te lo ricorderà nel punto. Puoi anche dirglielo: «l'incontro con l'agenzia di venerdì è importante».</div>`}`;
+    ${top || Object.keys(S.importanti || {}).length ? "" : `<div class="hint">Tocca un impegno per segnarlo importante: starà qui in cima qualche giorno prima.</div>`}`;
 }
 
 // la scheda breve di un impegno: come l'ha capito la segretaria, se è importante e da quando ricordarlo
@@ -14373,7 +14734,7 @@ function agendaGiorno(d){
   // le cose fissate da qui che Google non ha ancora riletto
   for (const x of fxTutti()){
     const f = x.stato === "fissato" ? x.fissato : x.stato === "proposto" ? x.proposta : null;
-    if (!f || f.d !== d || typeof f.s !== "number" || (x.stato === "fissato" && fxEventoGcal(x))) continue;
+    if (!f || f.d !== d || typeof f.s !== "number" || (x.stato === "fissato" && (fxEventoGcal(x) || fxTolto(x)))) continue;
     out.push({ s: f.s, e: f.e || f.s + (+x.durata || 60), titolo: x.titolo, luogo: x.luogo || "", x, key: null });
   }
   return out.sort((a, b) => a.s - b.s);
@@ -14534,6 +14895,7 @@ ${compito}
 Come scriverlo:
 - ${STILE_SEGRETARIA} Da 70 a 180 parole, come parla una persona.
 - Comincia con un saluto breve${segr().nome ? " con il suo nome" : ""}.
+- Non dire che ore sono e non scrivere «sono le…»: il punto resta sullo schermo e lo rileggerà più tardi.
 - Subito dopo, le cose importanti in arrivo: quelle in IMPORTANTI IN ARRIVO una per una, con fra quanti giorni, il giorno e cosa preparare; poi in una frase gli ALTRI IMPEGNI IMPORTANTI dei prossimi giorni. Se non ce ne sono, salta questa parte. Usa le letture («letto come») per dire chiaramente cos'è un impegno scritto di fretta.
 - Poi la giornata. Gli impegni in ordine di importanza: prima il più importante, dicendo che è importante, con l'ora e, se c'è, quando partire. Quelli meno importanti dopo, in breve. Il lavoro da dipendente citalo solo con gli orari.
 - Le cose che tornano ogni settimana in quel giorno (per esempio la spazzatura) e quelle da fare la sera.
@@ -14565,7 +14927,8 @@ function mattinoProssimo(d, ora){
   if (!v) return nota ? "Nessun prossimo impegno nei dati disponibili. " + nota : "Nessun altro impegno con orario oggi.";
   const ref = v.key ? "gc:" + v.key : v.o ? "ev:" + v.o.id : v.x ? "fx:" + v.x.id : "";
   const inCorso = v.s <= ora;
-  let frase = inCorso ? `In corso: ${v.titolo}, fino alle ${toHHMM(v.e)}.` : `Alle ${toHHMM(v.s)}: ${v.titolo}.`;
+  const nomeV = String(v.titolo || "").replace(/[.\s]+$/, "");
+  let frase = inCorso ? `In corso: ${nomeV}, fino alle ${toHHMM(v.e)}.` : `Alle ${toHHMM(v.s)}: ${nomeV}.`;
   if (v.x && v.x.stato === "proposto") frase += " In attesa di conferma nel calendario.";
   if (!inCorso){
     const partenza = partenzaDi({ ...v, ref, d });
@@ -14596,12 +14959,13 @@ async function puntoScrivi(forza){
   const box = document.getElementById("punto-t");
   if (box && forza) box.classList.add("attesa");
   try {
-    const testo = await puntoClaude(({ text }) => { const b = document.getElementById("punto-t"); if (b){ b.textContent = text; b.classList.remove("attesa"); } });
+    const impronta = puntoImpronta();          // quello che Claude vede adesso: se poi cambia, il punto è vecchio
+    const testo = await puntoClaude(({ text }) => { for (const id of ["punto-t", "punto-st"]){ const b = document.getElementById(id); if (b){ b.textContent = text; b.classList.remove("attesa"); } } });
     const breve = String(testo || "").trim();
     if (!breve) throw new Error("Claude ha restituito un riepilogo vuoto.");
     PUNTO_ERRORE = null;
     S.punto = S.punto || {};
-    S.punto[T] = { testo: breve, fascia, at: Date.now(), fonte: "claude", cal: !gNotaOrari() };
+    S.punto[T] = { testo: breve, fascia, at: Date.now(), fonte: "claude", cal: !gNotaOrari(), impronta };
     for (const k of Object.keys(S.punto)) if (k < addDays(T, -7)) delete S.punto[k];
     save();
   } catch(e){
@@ -14609,27 +14973,88 @@ async function puntoScrivi(forza){
   } finally {
     PUNTO_IN_CORSO = false;
     const b = document.getElementById("punto-t"); if (b) b.classList.remove("attesa");
-    if (!document.querySelector(".sheet") && TAB === "oggi") render();
+    if (puoiRidisegnare() && TAB === "oggi") render();
   }
 }
 const puntoTesto = () => { const p = puntoDi(today()); return p ? p.testo : puntoLocale(); };
 
+// il punto nella schermata: tre righe e i tasti; tutto si legge nel suo foglio
 function puntoCardHTML(domandeOggi){
-  const p = puntoDi(today());
+  const T = today();
+  const p = puntoDi(T);
   const scrive = PUNTO_IN_CORSO;
-  const errore = puntoErroreDi(today());
+  const errore = puntoErroreDi(T);
   const mattina = fasciaOra() === "mattina" && Array.isArray(domandeOggi);
-  return `<div class="card punto">
-    <div class="adlab">${PUNTO_TITOLO[fasciaOra()]}</div>
-    ${mattina ? mattinoBreveHTML(domandeOggi) + `<details id="punto-completo" style="margin-top:10px"${PUNTO_CHIUSO === today() ? "" : " open"}><summary style="cursor:pointer;padding:5px 0">Il punto completo</summary>` : ""}
-    <div class="brevetxt${scrive && !p ? " attesa" : ""}" id="punto-t">${esc(p ? p.testo : puntoLocale())}</div>
-    <div class="rmeta" id="punto-nota" style="margin-top:6px">${scrive ? "Claude sta scrivendo il punto…" : errore ? esc(errore) + (p ? " Qui trovi l’ultimo riepilogo." : " Qui trovi il riepilogo di Coach.") : p || IN_CLAUDE ? "" : "Il punto fatto con le mie regole. Dentro Claude lo scrive Claude."}</div>
+  const nota = scrive ? (p ? "Lo riscrivo con il calendario di adesso…" : "Claude sta scrivendo il punto…")
+    : errore ? errore + (p ? " Qui trovi l’ultimo." : " Qui trovi quello di Coach.")
+    : p && puntoVecchio(p) ? "Il calendario è cambiato dopo: lo riscrivo."
+    : !p && !IN_CLAUDE ? "Il punto fatto con le mie regole. Dentro Claude lo scrive Claude."
+    : "Tocca per leggerlo tutto.";
+  return `<div class="card punto pbreve">
+    ${mattina ? `<div class="pbmattino">${mattinoBreveHTML(domandeOggi)}</div>` : ""}
+    <button class="pbapri" id="punto-apri">
+      <div class="pbtesta"><span class="adlab">${PUNTO_TITOLO[fasciaOra()]}</span>${p ? `<span class="pbora">scritto alle ${oraDi(p.at)}</span>` : ""}</div>
+      <div class="brevetxt${scrive && !p ? " attesa" : ""}" id="punto-t">${esc(p ? p.testo : puntoLocale())}</div>
+      <div class="rmeta" id="punto-nota" style="margin-top:6px">${esc(nota)}</div>
+    </button>
     <div class="segbar">
       ${puoParlare() ? `<button class="btn primary" id="punto-leggi" data-parla>${PARLA_ORA ? "Basta così" : "Leggimelo"}</button>` : ""}
+      <button class="btn" id="punto-tutto">Leggi tutto</button>
       ${claudePronto() ? `<button class="btn" id="punto-rifai">${errore ? "Riprova" : p ? "Aggiorna" : "Fallo scrivere a Claude"}</button>` : ""}
     </div>
-    ${mattina ? "</details>" : ""}
   </div>`;
+}
+function apriPunto(){
+  apriSezione(PUNTO_TITOLO[fasciaOra()], () => {
+    const T = today(), p = puntoDi(T), errore = puntoErroreDi(T);
+    const nota = PUNTO_IN_CORSO ? "Claude lo sta scrivendo con il calendario di adesso…"
+      : errore ? errore
+      : p ? `Scritto alle ${oraDi(p.at)}.${puntoVecchio(p) ? " Il calendario è cambiato dopo: tocca Aggiorna." : ""}`
+      : IN_CLAUDE ? "" : "Fatto da Coach con le sue regole.";
+    return `${nota ? `<div class="rmeta" id="punto-snota">${esc(nota)}</div>` : ""}
+      <div class="card punto" style="padding-bottom:15px"><div class="brevetxt" id="punto-st">${esc(p ? p.testo : puntoLocale())}</div></div>
+      <div class="btnrow" style="margin-top:14px">
+        ${puoParlare() ? `<button class="btn primary" data-parla data-spleggi style="flex:1">${PARLA_ORA ? "Basta così" : "Leggimelo"}</button>` : ""}
+        ${claudePronto() ? `<button class="btn" data-sprifai style="flex:1"${PUNTO_IN_CORSO ? " disabled" : ""}>${errore ? "Riprova" : p ? "Aggiorna" : "Fallo scrivere a Claude"}</button>` : ""}
+      </div>`;
+  }, box => {
+    box.querySelectorAll("[data-spleggi]").forEach(b => b.onclick = () => { if (PARLA_ORA){ taci(); aggiornaTastoParla(); return; } sbloccaVoce(); parla(puntoTesto()); aggiornaTastoParla(); });
+    box.querySelectorAll("[data-sprifai]").forEach(b => b.onclick = () => { puntoScrivi(true); if (SEZ) SEZ.disegna(); });
+  });
+}
+
+// l'impronta di quello che il punto racconta: gli impegni dei prossimi giorni, quelli segnati importanti, le scadenze vicine.
+// Se cambia (un impegno tolto, spostato o aggiunto) il punto è vecchio e si riscrive
+function puntoImpronta(){
+  const T = today(), fino = addDays(T, 4);
+  const parti = [];
+  if (S.gcalOn) for (const g of GCAL.list || []) if (g.date >= T && g.date <= fino && !gcxOf(g.key).nascosto)
+    parti.push(`g|${g.key}|${g.date}|${g.allDay ? "t" : g.s + "-" + g.e}|${g.label}`);
+  for (const o of S.oneoffs || []) if (o.date <= fino && (o.endDate || o.date) >= T) parti.push(`e|${o.id}|${o.date}|${o.start}|${o.end}|${o.label}`);
+  for (const x of fxTutti()){
+    const f = x.stato === "proposto" ? x.proposta : x.stato === "fissato" && !fxEventoGcal(x) && !fxTolto(x) ? x.fissato : null;
+    if (f && f.d && f.d >= T && f.d <= fino) parti.push(`x|${x.id}|${f.d}|${f.s}|${x.titolo}`);
+  }
+  for (const [ref, v] of Object.entries(S.importanti || {})) parti.push(`i|${ref}|${v && v.giorni}`);
+  try { for (const s of scadenzeAperte()) if (s.data <= addDays(T, 14)) parti.push(`s|${s.id}|${s.data}`); } catch(e){}
+  return firmaCorta(parti.sort().join("\n"));
+}
+// il punto di adesso racconta un calendario che non c'è più?
+function puntoVecchio(p){
+  if (!p || p.fonte !== "claude" || gNotaOrari()) return false;     // con il calendario letto a metà non lo so
+  if (p.impronta) return p.impronta !== puntoImpronta();
+  return !!(IN_CLAUDE && GAPI.at && p.at < GAPI.at);                // scritto da una versione di prima: vale se il calendario è stato riletto dopo
+}
+// se è vecchio lo riscrive da solo, al massimo ogni tre minuti
+function puntoControlla(){
+  try {
+    const T = today(), p = puntoDi(T);
+    if (!p || TAB !== "oggi" || !puntoVecchio(p) || !claudePronto() || PUNTO_IN_CORSO || PERMESSO_IN_CORSO || isPaused() || puntoErroreDi(T)) return;
+    if (Date.now() - PUNTO_AUTO_AT < 3 * 60000) return;
+    PUNTO_AUTO_AT = Date.now();
+    // quando parte controllo di nuovo: nel frattempo può averlo già riscritto il tasto Aggiorna
+    setTimeout(() => { const q = puntoDi(today()); if (q && puntoVecchio(q) && !PUNTO_IN_CORSO) puntoScrivi(true); }, 0);
+  } catch(e){}
 }
 
 /* ---------- PARLARE CON LA SEGRETARIA ----------
@@ -15310,7 +15735,8 @@ function conversaHTML(){
         ${puoDettare() ? `<button class="btn" id="cv-mic" style="flex:1">Parla</button>` : ""}
         <button class="btn primary" id="cv-invia" style="flex:2">Invia</button>
       </div>
-      ${turni.length ? "" : `<div class="hint" style="margin-top:6px">${IN_CLAUDE ? "Sull'iPhone puoi dettare con il microfono della tastiera. " : ""}Un comando alla volta: quando è fatto, sparisce. Per esempio «aggiungimi la visita in via Roma martedì alle 15» oppure «l'incontro con l'agenzia di venerdì è importante». Puoi anche farle domande.</div>`}
+      ${turni.length ? "" : (S.comandi || []).length >= 3 ? `<div class="hint" style="margin-top:6px">Un comando alla volta: quando è fatto, sparisce.</div>`
+        : `<div class="hint" style="margin-top:6px">${IN_CLAUDE ? "Sull'iPhone puoi dettare con il microfono della tastiera. " : ""}Un comando alla volta: quando è fatto, sparisce. Per esempio «aggiungimi la visita in via Roma martedì alle 15» oppure «l'incontro con l'agenzia di venerdì è importante». Puoi anche farle domande.</div>`}
       ${(S.comandi || []).length ? `<div style="text-align:right;margin-top:6px"><button class="cvprima" id="cv-storico">Gli ultimi comandi</button></div>` : ""}
     </div>
   </div>`;
@@ -16759,7 +17185,7 @@ function prendiStato(fuso){
   salvaSolo(); riprogrammaAvvisi();
   try { if (IN_CLAUDE) gcalDaUltimi(); else gcalRead(); } catch(e){}
   try { runEngine(); } catch(e){}
-  if (!document.querySelector(".sheet")) render();
+  if (puoiRidisegnare()) render();
 }
 
 async function sincronizza(forzaInvio, giro){
@@ -17002,7 +17428,7 @@ const dbDopoIlSalvataggio = () => dbProgramma();
 
 // quello che arriva dal database: la prima volta, e ogni volta che un altro dispositivo scrive
 function dbRicevi(rem, incompleti){
-  if (document.querySelector(".sheet")){ DB_DIFFERITO = { rem, incompleti }; return; }   // non cambio i dati sotto un foglio aperto
+  if (!puoiRidisegnare()){ DB_DIFFERITO = { rem, incompleti }; return; }   // non cambio i dati sotto un foglio aperto
   DB_DIFFERITO = null;
   const loc = statoCondiviso(S);
   if (!Object.keys(rem).length){
@@ -17026,7 +17452,7 @@ function dbRicevi(rem, incompleti){
   if (cambiaQui) prendiStato(fuso);
   if (cambiaLa) dbScrivi(fuso); else baseScrivi(fuso);
 }
-setInterval(() => { if (DB_DIFFERITO && !document.querySelector(".sheet") && !DB_SCRIVE){ const x = DB_DIFFERITO; dbRicevi(x.rem, x.incompleti); } }, 2500);
+setInterval(() => { if (DB_DIFFERITO && puoiRidisegnare() && !DB_SCRIVE){ const x = DB_DIFFERITO; dbRicevi(x.rem, x.incompleti); } }, 2500);
 
 // ascolta il database: la promessa si risolve alla prima lettura vera (o dopo 12 secondi)
 function dbAvvia(){
@@ -17352,15 +17778,12 @@ async function gcalAggiorna(forza){
   const avvisoPrima = gNotaOrari();
   const ok = await gLeggi(forza);
   const dopo = JSON.stringify(GCAL.list.map(g => [g.key, g.date, g.s, g.e, g.label]));
-  // il punto di oggi scritto prima che il calendario fosse letto (o senza saperlo) si riscrive una volta, con gli impegni veri
-  try {
-    const p = S.punto && S.punto[today()];
-    if (ok && p && p.fonte === "claude" && p.cal !== true && p.at < GAPI.at && !gNotaOrari()
-        && claudePronto() && !PUNTO_IN_CORSO && !puntoErroreDi(today()) && !isPaused()) setTimeout(() => puntoScrivi(true), 0);
-  } catch(e){}
+  // il punto scritto con un calendario diverso da quello appena letto si riscrive
+  if (ok) puntoControlla();
   if (prima !== dopo || avvisoPrima !== gNotaOrari() || !ok || forza){
     try { runEngine(); } catch(e){}
-    if (!document.querySelector(".sheet")) render();
+    if (puoiRidisegnare()) render();
+    else { const x = document.getElementById("tb-agg"); if (x && GAPI.at) x.textContent = "Calendario letto alle " + oraDi(GAPI.at); }
   }
   return ok;
 }
@@ -17488,10 +17911,16 @@ window.addEventListener("error", e => {
 document.querySelectorAll(".navbtn").forEach(b => b.onclick = () => { PROGSUB = null; PROG_DA = null; OPTSUB = null; TAB = b.dataset.tab; render(); });
 document.getElementById("fab").onclick = () => openQuick();
 
-// l'ora in testata si aggiorna da sola, senza ridisegnare niente
+// l'ora in testata si aggiorna da sola. Se la pagina è rimasta ferma (telefono in tasca, app in secondo piano)
+// è come riaprirla: tutto di nuovo con l'ora giusta. Se cambia la parte del giorno, la schermata si ridisegna
 setInterval(() => {
+  const ora = Date.now(), ferma = ora - VIVA_AT > 75000;
+  VIVA_AT = ora;
   const o = document.getElementById("tb-ora");
   if (o) o.textContent = toHHMM(nowMin());
+  if (document.hidden || !AVVIATA || !S) return;
+  if (ferma){ alRitorno(true); return; }
+  if (TAB === "oggi" && VISTA_CHIAVE && VISTA_CHIAVE !== chiaveVista()) ridisegnaSePuoi();
 }, 20000);
 
 // se segui il telefono e lui passa a scuro, cambia con lui
@@ -17519,6 +17948,7 @@ if (!IN_CLAUDE && "serviceWorker" in navigator && location.protocol.indexOf("htt
     await dbAvvia();
     STATO_NUOVO = false;
     runEngine(); render();
+    AVVIATA = true;
     await capTutte();
     claudeLimiti();
     // un solo permesso per tutto (Claude e Google Calendar), la prima volta. La finestra resta aperta finché non rispondi:
@@ -17537,8 +17967,8 @@ if (!IN_CLAUDE && "serviceWorker" in navigator && location.protocol.indexOf("htt
     if (S.gcalOn && CAP.mcp) await gcalAggiorna(true);
     runEngine();
     if (!document.querySelector(".sheet")) render();
-    setInterval(() => { if (!document.hidden && S.gcalOn && CAP.mcp && Date.now() - (GAPI.at || 0) > 9 * 60 * 1000) gcalAggiorna(); }, 60 * 1000);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden && S.gcalOn && CAP.mcp && Date.now() - (GAPI.at || 0) > 3 * 60 * 1000) gcalAggiorna(); });
+    // mentre la guardi il calendario si rilegge ogni cinque minuti; quando torni nell'app, subito (alRitorno)
+    setInterval(() => { if (!document.hidden && S.gcalOn && CAP.mcp && !PERMESSO_IN_CORSO && Date.now() - (GAPI.at || 0) > 5 * 60 * 1000) gcalAggiorna(); }, 60 * 1000);
     if (richiesta) richiesta.then(() => {
       if (S.gcalOn && CAP.mcp && (GAPI.codice === "approval_required" || !GAPI.at)) gcalAggiorna(true);
       else if (!document.querySelector(".sheet")) render();
@@ -17548,6 +17978,7 @@ if (!IN_CLAUDE && "serviceWorker" in navigator && location.protocol.indexOf("htt
   gcalRead();
   runEngine();
   render();
+  AVVIATA = true;
   // con l'app nuova, la prima volta il permesso del calendario lo chiedo io
   if (S.gcalOn && GCAL.status === "permesso" && !S.gcalAsked){
     S.gcalAsked = true; salvaSolo();
@@ -17580,14 +18011,16 @@ document.addEventListener("visibilitychange", () => {
   if (syncPronto() && S.sync.auto && (!S.sync.last || Date.now() - S.sync.last > 60000)) sincronizza();
 });
 
-// re-run the engine when the app comes back into view after midnight
+// tornando nell'app: l'ora giusta, il calendario riletto, il punto controllato
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) return;
+  if (document.hidden){ VIA_AT = Date.now(); return; }
   if (RUN && !RUN.paused){ RUN.mark = Date.now() - 0; keepAwake(true); drawRun(); }
-  if (S && S.lastRun !== today()){ runEngine(); render(); }
-  // riaperta al mattino: la giornata in breve, se non l'hai ancora vista
-  else if (S && TAB === "oggi" && pianoDaAprire()) render();
+  alRitorno(Date.now() - (VIA_AT || 0) > 15000);
 });
+// riaperta dalla cache del browser (iPhone): la pagina è quella di prima, va rifatta
+window.addEventListener("pageshow", e => { if (e.persisted) alRitorno(true); });
+window.addEventListener("blur", () => { VIA_AT = Date.now(); });
+window.addEventListener("focus", () => { if (VIA_AT && Date.now() - VIA_AT > 30000) alRitorno(); });
 </script>
 </body>
 </html>
